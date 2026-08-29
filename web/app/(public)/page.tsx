@@ -106,23 +106,8 @@ export default function Home() {
 <header className="w-full max-w-7xl mx-auto px-6 py-8 flex justify-between items-center z-10 relative">
 {/* Logo Lockup */}
 <div className="flex items-center gap-2.5 cursor-pointer group">
-<div 
-  className="w-9 h-9 bg-bb-gold transition-transform duration-500 group-hover:scale-110 drop-shadow-[0_0_15px_rgba(251,191,36,0.3)] group-hover:drop-shadow-[0_0_20px_rgba(251,191,36,0.5)]"
-  style={{
-    maskImage: 'url(/logo-gold-transparent.png)',
-    maskSize: 'contain',
-    maskRepeat: 'no-repeat',
-    maskPosition: 'center',
-    WebkitMaskImage: 'url(/logo-gold-transparent.png)',
-    WebkitMaskSize: 'contain',
-    WebkitMaskRepeat: 'no-repeat',
-    WebkitMaskPosition: 'center'
-  }}
-  aria-label="BlockBid Logo"
-  role="img"
-></div>
-  <span className="text-[1.75rem] font-black tracking-tight text-white font-outfit leading-none mt-1">
-    BLOCK<span className="text-bb-gold">BID</span>
+  <span className="text-[1.75rem] font-normal tracking-tight text-white font-ichiji leading-none mt-1">
+    block<span className="text-bb-gold">bid</span>
   </span>
 </div>
 {/* Navigation */}
@@ -514,23 +499,8 @@ export default function Home() {
       {/*  Col 1  */}
       <div>
         <div className="flex items-center gap-2.5 mb-6 cursor-pointer group">
-          <div 
-            className="w-8 h-8 bg-bb-gold transition-transform duration-500 group-hover:scale-110 drop-shadow-[0_0_10px_rgba(251,191,36,0.2)] group-hover:drop-shadow-[0_0_15px_rgba(251,191,36,0.4)]"
-            style={{
-              maskImage: 'url(/logo-gold-transparent.png)',
-              maskSize: 'contain',
-              maskRepeat: 'no-repeat',
-              maskPosition: 'center',
-              WebkitMaskImage: 'url(/logo-gold-transparent.png)',
-              WebkitMaskSize: 'contain',
-              WebkitMaskRepeat: 'no-repeat',
-              WebkitMaskPosition: 'center'
-            }}
-            aria-label="BlockBid Logo"
-            role="img"
-          ></div>
-          <span className="text-2xl font-black tracking-tight text-white font-outfit leading-none mt-1">
-            BLOCK<span className="text-bb-gold">BID</span>
+          <span className="text-2xl font-normal tracking-tight text-white font-ichiji leading-none mt-1">
+            block<span className="text-bb-gold">bid</span>
           </span>
         </div>
         <p className="text-slate-500 text-sm leading-relaxed mb-6">Institutional-grade blockchain infrastructure for bias-free government procurement. Built for absolute public accountability.</p>
@@ -543,20 +513,20 @@ export default function Home() {
       {/*  Col 2  */}
       <div>
         <h4 className="text-bb-gold font-semibold tracking-widest text-xs uppercase mb-6">[ SOLUTIONS ]</h4>
-        <ul className="space-y-4 text-sm text-slate-400">
-          <li><a href="#" className="hover:text-white transition-colors">BAC Portal</a></li>
-          <li><a href="#" className="hover:text-white transition-colors">Supplier Dashboard</a></li>
-          <li><a href="#" className="hover:text-white transition-colors">Transparency Portal</a></li>
+        <ul className="space-y-4 text-sm">
+          <li><a href="#" className="text-white hover:text-bb-gold transition-colors">BAC Portal</a></li>
+          <li><a href="#" className="text-white hover:text-bb-gold transition-colors">Supplier Dashboard</a></li>
+          <li><a href="#" className="text-white hover:text-bb-gold transition-colors">Transparency Portal</a></li>
         </ul>
       </div>
 
       {/*  Col 3  */}
       <div>
         <h4 className="text-bb-gold font-semibold tracking-widest text-xs uppercase mb-6">[ TECHNICAL ]</h4>
-        <ul className="space-y-4 text-sm text-slate-400">
-          <li><a href="#" className="hover:text-white transition-colors">API Documentation</a></li>
-          <li><a href="#" className="hover:text-white transition-colors">Smart Contracts</a></li>
-          <li><a href="#" className="hover:text-white transition-colors">Polygon Explorer</a></li>
+        <ul className="space-y-4 text-sm">
+          <li><a href="#" className="text-white hover:text-bb-gold transition-colors">API Documentation</a></li>
+          <li><a href="#" className="text-white hover:text-bb-gold transition-colors">Smart Contracts</a></li>
+          <li><a href="#" className="text-white hover:text-bb-gold transition-colors">Polygon Explorer</a></li>
         </ul>
       </div>
 
@@ -575,10 +545,10 @@ export default function Home() {
     {/*  Bottom Bar  */}
     <div className="border-t border-slate-800/50 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
       <p className="text-slate-500 text-xs font-mono">© 2026 BLOCKBID PROTOCOL. BUILT FOR THE PUBLIC GOOD.</p>
-      <div className="flex gap-6 text-xs text-bb-gold font-semibold tracking-wider">
-        <a href="#" className="hover:text-white transition-colors">PRIVACY</a>
-        <a href="#" className="hover:text-white transition-colors">TERMS</a>
-        <a href="#" className="hover:text-white transition-colors">SECURITY</a>
+      <div className="flex gap-6 text-xs font-semibold tracking-wider">
+        <a href="#" className="text-white hover:text-bb-gold transition-colors">PRIVACY</a>
+        <a href="#" className="text-white hover:text-bb-gold transition-colors">TERMS</a>
+        <a href="#" className="text-white hover:text-bb-gold transition-colors">SECURITY</a>
       </div>
     </div>
   </div>
