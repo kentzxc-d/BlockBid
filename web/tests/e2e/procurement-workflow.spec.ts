@@ -325,7 +325,8 @@ test("[TC-PW-06] Requestor REQ-001 evaluates sealed bids on PRJ-002 with Gemini 
         value: "2,300,000 PHPB",
       },
       {
-        bid_id: "00000000-0000-4000-8000-000000010204",
+        bid_id: "00000000-0000-4000-8000-000000000299",
+        criteria_id: "00000000-0000-4000-8000-000000010204",
         value: "10 Days",
       },
     ]
