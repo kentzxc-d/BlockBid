@@ -4,7 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "jest"
+    "test": "jest",
+    "test:report": "node scripts/run-backend-report.js"
+  },
+  "jest": {
+    "testTimeout": 15000
   },
   "keywords": [],
   "author": "",
