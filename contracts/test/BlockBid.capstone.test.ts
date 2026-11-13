@@ -156,14 +156,22 @@ describe("BlockBid Capstone Test Suite", function () {
     expect(fulfilled.length).to.equal(1);
     expect(rejected.length).to.equal(1);
 
-    // Final balance is exactly 20,000 PHPB (80k locked) and never negative
+    // Inclusion order under concurrent submission is non-deterministic: derive assertions from winner
+    const prj6Won = results[0].status === "fulfilled";
+    expect(results[1].status).to.equal(prj6Won ? "rejected" : "fulfilled");
+
+    // Final balance matches whichever tx committed first (20,000 PHPB if 80k won, 50,000 PHPB if 50k won)
     expect(await token.balanceOf(sup003.address)).to.equal(
-      ethers.parseEther("20000")
+      prj6Won ? ethers.parseEther("20000") : ethers.parseEther("50000")
     );
-    expect(await blockBid.lockedBonds(prj6, sup003.address)).to.equal(bond80k);
-    expect(await blockBid.lockedBonds(prj7, sup003.address)).to.equal(0n);
-    expect(await blockBid.hasBid(prj6, sup003.address)).to.be.true;
-    expect(await blockBid.hasBid(prj7, sup003.address)).to.be.false;
+
+    const lockedPrj6 = await blockBid.lockedBonds(prj6, sup003.address);
+    const lockedPrj7 = await blockBid.lockedBonds(prj7, sup003.address);
+    expect(lockedPrj6).to.equal(prj6Won ? bond80k : 0n);
+    expect(lockedPrj7).to.equal(prj6Won ? 0n : bond50k);
+    expect(lockedPrj6 + lockedPrj7 <= ethers.parseEther("100000")).to.be.true;
+    expect(await blockBid.hasBid(prj6, sup003.address)).to.equal(prj6Won);
+    expect(await blockBid.hasBid(prj7, sup003.address)).to.equal(!prj6Won);
   });
 
   it("[TC-TXN-02] allows simultaneous bid bond locks when total bond <= 100,000 PHPB balance", async function () {

@@ -79,18 +79,47 @@ export default class TcVitestReporter implements Reporter {
     try {
       for (const testModule of testModules) {
         const moduleErrors = typeof testModule.errors === "function" ? testModule.errors() : [];
+        const suiteErrors =
+          typeof testModule.children?.allSuites === "function"
+            ? Array.from(testModule.children.allSuites()).flatMap((suite) =>
+                typeof suite.errors === "function" ? suite.errors() : [],
+              )
+            : [];
+        const combinedModuleErrors = [...moduleErrors, ...suiteErrors];
+
+        let collectedCount = 0;
+        let failedCount = 0;
         for (const testCase of testModule.children.allTests()) {
-          const entry = collectTestCaseResult(testCase, moduleErrors);
+          const entry = collectTestCaseResult(testCase, combinedModuleErrors);
           if (entry) {
             results.push(entry);
+            collectedCount += 1;
+            if (entry.status === "failed") {
+              failedCount += 1;
+            }
           }
+        }
+
+        if (combinedModuleErrors.length > 0 && (collectedCount === 0 || failedCount === 0)) {
+          const moduleLabel =
+            testModule.relativeModuleId || testModule.moduleId || "unknown test module";
+          results.push({
+            tcIds: ["MODULE-ERROR"],
+            title: `Vitest module failed in ${moduleLabel}`,
+            status: "failed",
+            error: combinedModuleErrors.map(formatError).join("\n---\n"),
+            durationMs: 0,
+          });
         }
       }
 
-      if (results.length === 0 && unhandledErrors.length > 0) {
+      if (unhandledErrors.length > 0) {
         results.push({
           tcIds: ["UNHANDLED"],
-          title: "Vitest test run failed before test execution",
+          title:
+            results.length === 0
+              ? "Vitest test run failed before test execution"
+              : "Vitest test run encountered unhandled errors",
           status: "failed",
           error: unhandledErrors.map(formatError).join("\n---\n"),
           durationMs: 0,

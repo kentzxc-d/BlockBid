@@ -357,22 +357,25 @@ async function resolveTestCasesSheetPath(zip) {
   const workbookXml = await workbookFile.async("string");
   const relsXml = await relsFile.async("string");
 
-  let targetSheetMatch = workbookXml.match(
-    /<sheet\b[^>]*\bname="Test Cases"[^>]*\br:id="([^"]+)"/
-  );
-  if (!targetSheetMatch) {
-    targetSheetMatch = workbookXml.match(
-      /<sheet\b[^>]*\br:id="([^"]+)"[^>]*\bname="Test Cases"/
-    );
+  let rId = null;
+  for (const sheetMatch of workbookXml.matchAll(/<sheet\b([^>]*)>/g)) {
+    const attrs = sheetMatch[1];
+    if (/\bname=["']Test Cases["']/i.test(attrs)) {
+      const rIdMatch = attrs.match(/\br:id=["']([^"']+)["']/);
+      if (rIdMatch) {
+        rId = rIdMatch[1];
+        break;
+      }
+    }
   }
-  if (!targetSheetMatch) return defaultPath;
+  if (!rId) return defaultPath;
 
-  const rId = targetSheetMatch[1];
+  const escapedRId = rId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const relRegex1 = new RegExp(
-    `<Relationship\\b[^>]*\\bId="${rId}"[^>]*\\bTarget="([^"]+)"`
+    `<Relationship\\b[^>]*\\bId=["']${escapedRId}["'][^>]*\\bTarget=["']([^"']+)["']`
   );
   const relRegex2 = new RegExp(
-    `<Relationship\\b[^>]*\\bTarget="([^"]+)"[^>]*\\bId="${rId}"`
+    `<Relationship\\b[^>]*\\bTarget=["']([^"']+)["'][^>]*\\bId=["']${escapedRId}["']`
   );
   const relMatch = relsXml.match(relRegex1) || relsXml.match(relRegex2);
   if (!relMatch) return defaultPath;
