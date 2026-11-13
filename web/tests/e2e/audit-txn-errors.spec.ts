@@ -107,18 +107,20 @@ test("[TC-AUD-02] Public Portal Completed audit record exposes AI scores, status
     await pubPage.goto("/portal");
     await pubPage.getByRole("button", { name: /^Completed$/i }).click();
 
-    await expect(
-      pubPage.getByText("Enterprise Cloud Backup Hardware")
-    ).toBeVisible();
+    const prj5Card = pubPage
+      .locator(".grid > *")
+      .filter({ hasText: "Enterprise Cloud Backup Hardware" })
+      .first();
+    await expect(prj5Card).toBeVisible();
 
-    // Audit record must reveal winning supplier identity, AI evaluation breakdown, status trail, sign-offs & tx hash
-    await expect(pubPage.getByText(/Apex Tech Solutions/i)).toBeVisible();
-    await expect(pubPage.getByText(/92|Specs\/Quality/i)).toBeVisible();
-    await expect(pubPage.getByText(/Open/i)).toBeVisible();
-    await expect(pubPage.getByText(/Awarded/i)).toBeVisible();
-    await expect(pubPage.getByText(/Elena Santos|Requestor/i)).toBeVisible();
+    // Audit record inside PRJ-005 card must reveal winning supplier identity, AI evaluation breakdown, status trail, sign-offs & tx hash
+    await expect(prj5Card.getByText(/Apex Tech Solutions/i)).toBeVisible();
+    await expect(prj5Card.getByText(/92|Specs\/Quality/i)).toBeVisible();
+    await expect(prj5Card.getByText(/Open/i)).toBeVisible();
+    await expect(prj5Card.getByText(/Awarded/i)).toBeVisible();
+    await expect(prj5Card.getByText(/Elena Santos|Requestor/i)).toBeVisible();
     await expect(
-      pubPage.getByRole("link", { name: /View on Polygon|0x[a-fA-F0-9]{6,}/i }).first()
+      prj5Card.getByRole("link", { name: /View on Polygon|0x[a-fA-F0-9]{6,}/i }).first()
     ).toBeVisible();
   } finally {
     await supCtx.close();
@@ -146,11 +148,11 @@ test("[TC-AUD-03] Submitted bids, AI evaluations, and portal audit records are i
 
     await expect(
       supPage.getByRole("button", {
-        name: /^(Edit|Modify|Update|Delete|Remove|Withdraw)$/i,
+        name: /Edit|Modify|Update|Delete|Remove|Withdraw/i,
       })
     ).toHaveCount(0);
     await expect(
-      supPage.getByRole("link", { name: /^(Edit|Delete)$/i })
+      supPage.getByRole("link", { name: /Edit|Delete/i })
     ).toHaveCount(0);
 
     // 2. Public visitor on /portal sees zero Edit/Delete/Override controls on audit records

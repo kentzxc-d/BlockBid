@@ -235,6 +235,7 @@ function startControlAndAiServer({
   provider,
   phpb,
   blockBid,
+  accounts,
   initialSnapshotId,
   contractsInfo,
 }) {
@@ -281,6 +282,58 @@ function startControlAndAiServer({
         const address = url.searchParams.get("address") || "";
         const bond = await blockBid.lockedBonds(projectId, address);
         return sendCorsJson(res, 200, { wei: bond.toString() });
+      }
+
+      if (url.pathname === "/__control/commit-bid" && req.method === "POST") {
+        const body = await readJsonBody(req);
+        const { supplierAddress, projectId, bidHash, bondWei } = body || {};
+        const acc = accounts.find(
+          (a) =>
+            a.address.toLowerCase() ===
+            String(supplierAddress || "").toLowerCase()
+        );
+        if (!acc) {
+          return sendCorsJson(res, 400, {
+            error: `Unknown Hardhat test wallet: ${supplierAddress}`,
+          });
+        }
+        const freshProvider = new ethers.JsonRpcProvider(rpcUrl, undefined, {
+          cacheTimeout: -1,
+        });
+        try {
+          const signer = new ethers.Wallet(acc.privateKey, freshProvider);
+          const baseNonce = await freshProvider.getTransactionCount(
+            acc.address,
+            "pending"
+          );
+          const amount = BigInt(bondWei);
+          const phpbAsSupplier = new ethers.Contract(
+            contractsInfo.tokenAddress,
+            phpb.interface,
+            signer
+          );
+          const blockBidAsSupplier = new ethers.Contract(
+            contractsInfo.contractAddress,
+            blockBid.interface,
+            signer
+          );
+          const approveTx = await phpbAsSupplier.approve(
+            contractsInfo.contractAddress,
+            amount,
+            { nonce: baseNonce }
+          );
+          await approveTx.wait();
+          const commitTx = await blockBidAsSupplier.commitBid(
+            String(projectId),
+            String(bidHash),
+            amount,
+            { nonce: baseNonce + 1 }
+          );
+          const receipt = await commitTx.wait();
+          return sendCorsJson(res, 200, { ok: true, txHash: receipt.hash });
+        } finally {
+          freshProvider.destroy();
+        }
       }
 
       if (url.pathname === "/__control/ai-fault" && req.method === "POST") {
@@ -654,6 +707,7 @@ async function main() {
       provider,
       phpb,
       blockBid,
+      accounts,
       initialSnapshotId,
       contractsInfo: {
         contractAddress: blockBidAddress,

@@ -240,6 +240,31 @@ export async function getLockedBondWei(
   return BigInt(data.wei);
 }
 
+export async function commitBidOnChain(params: {
+  supplierAddress: string;
+  projectId: string;
+  bidHash: string;
+  bondWei: bigint;
+}) {
+  const { controlUrl } = getHarnessUrls();
+  const res = await fetch(`${controlUrl}/__control/commit-bid`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      supplierAddress: params.supplierAddress,
+      projectId: params.projectId,
+      bidHash: params.bidHash,
+      bondWei: params.bondWei.toString(),
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `Failed to commit on-chain bid precondition: ${res.status} ${await res.text()}`
+    );
+  }
+  return res.json();
+}
+
 export async function installTestSession(
   page: Page,
   persona: PersonaFixture | null,

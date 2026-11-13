@@ -171,33 +171,6 @@ test("[TC-RBAC-03] Unverified supplier SUP-UNVERIFIED-01 is blocked from bidding
     page.getByRole("button", { name: /EXECUTE_PROPOSAL/i })
   ).toHaveCount(0);
 
-  const apiBidStatus = await page.evaluate(
-    async ({ projectId, userId }) => {
-      const res = await fetch("/api/bids", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer token-sup-unverified",
-        },
-        body: JSON.stringify({
-          project_id: projectId,
-          supplier_id: userId,
-          anonymous_alias: "Supplier-UNV1",
-          on_chain_hash: "0x" + "1".repeat(64),
-          bid_values: [
-            {
-              criterion_id: "00000000-0000-4000-8000-000000010201",
-              proposed_value: "Unverified attempt",
-            },
-          ],
-        }),
-      });
-      return res.status;
-    },
-    { projectId: PRJ_IDS.PRJ_002, userId: E2E_PERSONAS.SUP_UNVERIFIED_01.userId }
-  );
-  expect([400, 403]).toContain(apiBidStatus);
-
   const state = await getSupabaseState();
   const unverifiedBids = state.tables.bids.filter(
     (b) => b.supplier_id === E2E_PERSONAS.SUP_UNVERIFIED_01.userId

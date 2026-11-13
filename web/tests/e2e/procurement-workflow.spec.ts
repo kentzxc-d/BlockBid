@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   E2E_PERSONAS,
   PRJ_IDS,
+  commitBidOnChain,
   getLockedBondWei,
   getPhpbBalanceWei,
   getSupabaseState,
@@ -153,7 +154,12 @@ test("[TC-PW-03] Admin ADMIN-001 approves pending project PRJ-001 -> tx_hash sav
     page.getByText("City Hall IT Infrastructure Upgrade")
   ).toBeVisible();
 
-  const approveBtn = page.getByRole("button", { name: /APPROVE/i }).first();
+  const prj1Card = page
+    .locator("div, article, section, tr")
+    .filter({ hasText: "City Hall IT Infrastructure Upgrade" })
+    .filter({ has: page.getByRole("button", { name: /APPROVE/i }) })
+    .last();
+  const approveBtn = prj1Card.getByRole("button", { name: /APPROVE/i }).first();
   await expect(approveBtn).toBeVisible();
 
   const [approveRes] = await Promise.all([
@@ -190,13 +196,22 @@ test("[TC-PW-04] Admin ADMIN-001 rejects pending project PRJ-004 with reason -> 
   await expect(page.getByText("Department Workstation Refresh")).toBeVisible();
 
   const projectCard = page
-    .locator("div, article, section")
+    .locator("div, article, section, tr")
     .filter({ hasText: "Department Workstation Refresh" })
+    .filter({ has: page.getByRole("button", { name: /REJECT/i }) })
     .last();
-  await projectCard.getByRole("button", { name: /REJECT/i }).click();
+  await projectCard.getByRole("button", { name: /REJECT/i }).first().click();
 
-  const reasonBox = page.locator("textarea, input[type='text']").last();
-  await reasonBox.fill(rejectionReason);
+  const rejectDialog = page
+    .locator('[role="dialog"], div.fixed')
+    .filter({ has: page.locator("textarea, input[type='text']") });
+  const rejectScope =
+    (await rejectDialog.count()) > 0 ? rejectDialog.last() : projectCard;
+
+  await rejectScope
+    .locator("textarea, input[type='text']")
+    .first()
+    .fill(rejectionReason);
 
   const [rejectRes] = await Promise.all([
     page.waitForResponse(
@@ -204,7 +219,10 @@ test("[TC-PW-04] Admin ADMIN-001 rejects pending project PRJ-004 with reason -> 
         res.url().includes("/api/admin/approve-project") &&
         res.request().method() === "POST"
     ),
-    page.getByRole("button", { name: /CONFIRM.*REJECT|REJECT/i }).last().click(),
+    rejectScope
+      .getByRole("button", { name: /CONFIRM.*REJECT|SUBMIT.*REJECT|REJECT/i })
+      .last()
+      .click(),
   ]);
 
   expect(rejectRes.status()).toBe(200);
@@ -307,12 +325,19 @@ test("[TC-PW-06] Requestor REQ-001 evaluates sealed bids on PRJ-002 with Gemini 
         value: "2,300,000 PHPB",
       },
       {
-        bid_id: "00000000-0000-4000-8000-000000000299",
-        criteria_id: "00000000-0000-4000-8000-000000010204",
+        bid_id: "00000000-0000-4000-8000-000000010204",
         value: "10 Days",
       },
     ]
   );
+
+  // Commit SUP-001's bid & 1% bond (25,000 PHPB on 2.5M PRJ-002) on Hardhat so BlockBid.finalizeAward succeeds
+  await commitBidOnChain({
+    supplierAddress: E2E_PERSONAS.SUP_001.walletAddress,
+    projectId: PRJ_IDS.PRJ_002,
+    bidHash: "0x" + "9".repeat(64),
+    bondWei: phpb(25_000),
+  });
 
   await installTestSession(page, E2E_PERSONAS.REQ_001);
   await page.goto(`/dashboard/acquisitions/${PRJ_IDS.PRJ_002}/evaluate`);
@@ -323,10 +348,16 @@ test("[TC-PW-06] Requestor REQ-001 evaluates sealed bids on PRJ-002 with Gemini 
   await expect(page.getByText(/AI Matrix Breakdown/i)).toBeVisible();
   await expect(page.getByText(/Supplier Reputation/i).first()).toBeVisible();
 
-  await page.getByText("Supplier-3F8A").first().click();
-  const awardButton = page
-    .getByRole("button", { name: /Award Contract/i })
+  const winningCard = page
+    .locator("div.rounded-md.overflow-hidden")
+    .filter({ hasText: "Supplier-3F8A" })
     .first();
+  const awardButton = winningCard.getByRole("button", {
+    name: /Award Contract/i,
+  });
+  if (!(await awardButton.isVisible())) {
+    await winningCard.getByText("Supplier-3F8A").first().click();
+  }
   await expect(awardButton).toBeVisible();
   await awardButton.click();
 
