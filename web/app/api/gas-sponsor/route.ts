@@ -2,9 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { createWalletClient, http, publicActions, formatEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { polygonAmoy } from "viem/chains";
 import { verifyUser } from "@/lib/auth";
 import { GasSponsorSchema } from "@/lib/schemas";
+import { activeChain } from "@/utils/network";
 
 export const dynamic = 'force-dynamic';
 
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
     const account = privateKeyToAccount(`0x${adminPrivateKey.replace(/^0x/, '')}`);
     const client = createWalletClient({
       account,
-      chain: polygonAmoy,
+      chain: activeChain,
       transport: http(process.env.NEXT_PUBLIC_RPC_URL || "https://polygon-amoy-bor-rpc.publicnode.com")
     }).extend(publicActions);
 
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     const hash = await client.sendTransaction({
       to: wallet_address as `0x${string}`,
       value: amountToSend,
-      chain: polygonAmoy
+      chain: activeChain
     });
 
     // Wait for it so the frontend can immediately submit its own tx

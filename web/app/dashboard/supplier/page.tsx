@@ -23,7 +23,7 @@ import { useProfile } from "@/contexts/ProfileContext";
 import WalletBanner from "@/components/WalletBanner";
 
 export default function UserDashboard() {
-  const { user, ready } = usePrivy();
+  const { user, ready, getAccessToken } = usePrivy();
   const { profile, loadingProfile, refreshProfile } = useProfile();
   const [location, setLocation] = useState<string | null>(null);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
@@ -69,8 +69,13 @@ export default function UserDashboard() {
           if (data.projects) setActiveSolicitations(data.projects.slice(0, 3));
         });
 
-      // Fetch user's bids
-      fetch(`/api/bids?supplier_id=${user.id}`)
+      // Fetch user's bids (authenticated)
+      getAccessToken()
+        .then((token) =>
+          fetch(`/api/bids?supplier_id=${user.id}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+          })
+        )
         .then(res => res.json())
         .then(data => {
           if (data.bids) {

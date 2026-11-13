@@ -6,6 +6,7 @@ import { useWallets, usePrivy } from "@privy-io/react-auth";
 import { createWalletClient, custom } from "viem";
 import { activeChain } from "@/utils/network";
 import { BlockBidABI } from "@/lib/abi";
+import { useProfile } from "@/contexts/ProfileContext";
 import { 
   ArrowLeftIcon,
   SparklesIcon,
@@ -45,9 +46,11 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
   const [error, setError] = useState<string | null>(null);
   
   const [revealedBidder, setRevealedBidder] = useState<string | null>(null);
+  const [revealedWinnerName, setRevealedWinnerName] = useState<string | null>(null);
   const [expandedBidId, setExpandedBidId] = useState<string | null>(null);
   const { wallets } = useWallets();
-  const { getAccessToken } = usePrivy();
+  const { getAccessToken, ready, authenticated } = usePrivy();
+  const { profile, loadingProfile } = useProfile();
 
   // Modal States
   const [viewingProposalFor, setViewingProposalFor] = useState<string | null>(null);
@@ -56,17 +59,42 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
   const [awardingBidFor, setAwardingBidFor] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!ready || loadingProfile) return;
+
     const fetchData = async () => {
+      setIsInitializing(true);
       try {
+        if (!authenticated || !profile) {
+          throw new Error("ACCESS_DENIED: Unauthorized. Please sign in as the project requestor.");
+        }
+
+        if (profile.role === "supplier") {
+          throw new Error("ACCESS_DENIED: Suppliers are not authorized to evaluate bids.");
+        }
+
         // 1. Fetch Project and Criteria
         const projRes = await fetch(`/api/acquisitions/${params.id}`);
         if (!projRes.ok) throw new Error("Failed to fetch project details");
         const projData = await projRes.json();
         setProject(projData.project);
 
-        // 2. Fetch Bids
-        const bidsRes = await fetch(`/api/acquisitions/${params.id}/bids`);
-        if (!bidsRes.ok) throw new Error("Failed to fetch bids");
+        const isAuthorized =
+          projData.project?.requestor_id === profile.id ||
+          profile.role === "admin" ||
+          profile.role === "ict_head";
+        if (!isAuthorized) {
+          throw new Error("ACCESS_DENIED: Not authorized to evaluate bids for this project.");
+        }
+
+        // 2. Fetch Bids (authenticated)
+        const token = await getAccessToken();
+        const bidsRes = await fetch(`/api/acquisitions/${params.id}/bids`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        if (!bidsRes.ok) {
+          const errBody = await bidsRes.json().catch(() => ({}));
+          throw new Error(errBody.error || "Failed to fetch bids");
+        }
         const bidsData = await bidsRes.json();
         setBids(bidsData.bids);
 
@@ -143,12 +171,15 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
           let finalEvals = [...existingEvals, ...aiData.evaluations];
           finalEvals.sort((a, b) => b.totalScore - a.totalScore);
           
-          if (projData.project.status === 'awarded') {
+          if (projData.project.status === 'awarded' || projData.project.status === 'closed') {
             const winningBid = bidsData.bids.find((b: any) => b.status === 'won');
             if (winningBid) {
               finalEvals = finalEvals.filter(e => e.bidId === winningBid.id);
               // Also automatically set it to revealed so it shows as awarded
               setRevealedBidder(winningBid.id);
+              if (winningBid.profiles?.nickname) {
+                setRevealedWinnerName(winningBid.profiles.nickname);
+              }
             }
           }
           
@@ -159,11 +190,14 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
           let finalEvals = existingEvals;
           finalEvals.sort((a, b) => b.totalScore - a.totalScore);
           
-          if (projData.project.status === 'awarded') {
+          if (projData.project.status === 'awarded' || projData.project.status === 'closed') {
             const winningBid = bidsData.bids.find((b: any) => b.status === 'won');
             if (winningBid) {
               finalEvals = finalEvals.filter(e => e.bidId === winningBid.id);
               setRevealedBidder(winningBid.id);
+              if (winningBid.profiles?.nickname) {
+                setRevealedWinnerName(winningBid.profiles.nickname);
+              }
             }
           }
           
@@ -180,7 +214,7 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
     };
 
     fetchData();
-  }, [params.id]);
+  }, [params.id, ready, loadingProfile, authenticated, profile?.id, profile?.role]);
 
   const [isAwarding, setIsAwarding] = useState(false);
 
@@ -207,8 +241,10 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
         const errorData = await res.json();
         throw new Error(errorData.error || "Failed to process award");
       }
-      
+
+      const awardData = await res.json();
       setRevealedBidder(bidId);
+      setRevealedWinnerName(awardData.winnerName || bidToAward.profiles?.nickname || null);
       setAwardingBidFor(null);
 
     } catch (err: any) {
@@ -328,7 +364,9 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
                     <div>
                       <div className="flex items-center gap-2 mb-1">
                         <h3 className="font-mono text-sm font-bold text-text-main tracking-widest uppercase">
-                          {isRevealed ? "SUPPLIER_IDENTITY_REVEALED" : alias}
+                          {isRevealed
+                            ? (revealedWinnerName || bids.find(b => b.id === evaluation.bidId)?.profiles?.nickname || "SUPPLIER_IDENTITY_REVEALED")
+                            : alias}
                         </h3>
                         {isWinner && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-primary/10 text-primary text-[10px] font-mono font-bold uppercase tracking-widest border border-primary/20 rounded-md">

@@ -28,6 +28,8 @@ export default function CreateAcquisitionPage() {
   const [deadline, setDeadline] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isEnhancing, setIsEnhancing] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [enhanceError, setEnhanceError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<{item_name: string, suggested_price: number}[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   
@@ -108,6 +110,7 @@ export default function CreateAcquisitionPage() {
   const handleEnhance = async () => {
     if (!description.trim()) return;
     setIsEnhancing(true);
+    setEnhanceError(null);
     try {
       const token = await getAccessToken();
       const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/ai/enhance`, {
@@ -116,15 +119,18 @@ export default function CreateAcquisitionPage() {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
-        body: JSON.stringify({ text: description, type: "acquisition" })
+        body: JSON.stringify({ text: description, type: "procurement" })
       });
       const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to enhance text.");
+      }
       if (data.enhancedText) {
         setDescription(data.enhancedText.slice(0, 1000));
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      console.log("Failed to enhance text.");
+      setEnhanceError(err?.message || "Failed to enhance text.");
     } finally {
       setIsEnhancing(false);
     }
@@ -133,6 +139,7 @@ export default function CreateAcquisitionPage() {
   const handleSubmit = async () => {
     if (!isValid || !user) return;
     setIsSubmitting(true);
+    setSubmitError(null);
 
     try {
       // Create deadline as ISO string (end of the selected day)
@@ -168,9 +175,9 @@ export default function CreateAcquisitionPage() {
 
       // Success
       router.push("/dashboard/agency");
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      console.log("Error publishing acquisition. Check console.");
+      setSubmitError(err?.message || "Error publishing acquisition.");
     } finally {
       setIsSubmitting(false);
     }
@@ -262,6 +269,11 @@ export default function CreateAcquisitionPage() {
                 rows={4}
                 className="w-full px-4 py-3 bg-background border border-border rounded-none focus:outline-none focus:border-text-main hover:border-text-main transition-colors text-text-main font-mono text-sm font-bold tracking-wider placeholder:text-text-muted/50 uppercase resize-none"
               />
+              {enhanceError && (
+                <p className="mt-2 text-xs font-mono font-bold text-red-600" role="status">
+                  {enhanceError}
+                </p>
+              )}
             </div>
 
             {/* Budget */}
@@ -452,7 +464,12 @@ export default function CreateAcquisitionPage() {
         </div>
 
         {/* Publish Action */}
-        <div className="pt-4">
+        <div className="pt-4 space-y-4">
+          {submitError && (
+            <div role="alert" className="p-4 bg-danger/10 border border-danger text-danger rounded-md font-mono text-xs font-bold uppercase tracking-widest">
+              [ ERROR: {submitError} ]
+            </div>
+          )}
           <button 
             onClick={handleSubmit}
             disabled={!isValid || isSubmitting}

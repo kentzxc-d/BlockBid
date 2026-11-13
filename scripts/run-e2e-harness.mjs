@@ -413,6 +413,68 @@ function startControlAndAiServer({
         });
       }
 
+      if (url.pathname === "/api/ai/evaluate-bids" && req.method === "POST") {
+        if (aiFaultState.mode === "error") {
+          return sendCorsJson(res, aiFaultState.status || 500, {
+            error: aiFaultState.error || "AI service outage",
+          });
+        }
+        if (aiFaultState.mode === "timeout") {
+          await delay(aiFaultState.delayMs || 2500);
+          return sendCorsJson(res, 504, {
+            error: aiFaultState.error || "AI service timed out",
+          });
+        }
+
+        const body = await readJsonBody(req);
+        const criteriaList = Array.isArray(body?.criteria) ? body.criteria : [];
+        const bidsList = Array.isArray(body?.bids) ? body.bids : [];
+        if (criteriaList.length === 0 || bidsList.length === 0) {
+          return sendCorsJson(res, 400, {
+            error: "Missing criteria or bids for AI evaluation",
+          });
+        }
+
+        const evaluations = bidsList.map((bid, idx) => {
+          const alias = String(bid?.supplierAlias || "");
+          const repEntry = Array.isArray(bid?.proposalAnswers)
+            ? bid.proposalAnswers.find((a) =>
+                String(a?.criteria || "").toLowerCase().includes("reputation")
+              )
+            : null;
+          const repMatch = String(repEntry?.value || "").match(/(\d+)/);
+          const repNum = repMatch ? Number(repMatch[1]) : 75;
+          const ratio =
+            alias === "Supplier-3F8A"
+              ? 0.92
+              : Math.max(0.7, Math.min(0.88, 0.72 + (repNum / 100) * 0.14 - idx * 0.02));
+
+          const scores = criteriaList.map((crit) => {
+            const maxWeight = Number(crit?.weight) || 0;
+            const scoreAchieved = Math.max(
+              0,
+              Math.min(maxWeight, Math.round(maxWeight * ratio))
+            );
+            return {
+              criterionName: String(crit?.name || "Criterion"),
+              scoreAchieved,
+              maxWeight,
+              reasoning: `Evaluated ${String(crit?.name || "criterion")} based on submitted proposal details.`,
+            };
+          });
+
+          const totalScore = scores.reduce((sum, s) => sum + s.scoreAchieved, 0);
+          return {
+            bidId: String(bid?.bidId || `bid-${idx + 1}`),
+            scores,
+            totalScore,
+            aiSummary: `AI assessment for sealed bidder: strong technical compliance and competitive commercial terms (Total ${totalScore}/100).`,
+          };
+        });
+
+        return sendCorsJson(res, 200, { evaluations });
+      }
+
       return sendCorsJson(res, 404, { error: "Not found" });
     } catch (err) {
       return sendCorsJson(res, 500, {

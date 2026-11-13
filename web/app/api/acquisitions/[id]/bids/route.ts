@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { verifyUser } from "@/lib/auth";
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +9,11 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const verifiedUserId = await verifyUser(request);
+  if (!verifiedUserId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
   const supabase = createClient(supabaseUrl, supabaseKey);
@@ -16,8 +22,32 @@ export async function GET(
     const resolvedParams = await params;
     const { id } = resolvedParams;
 
+    const { data: project, error: projError } = await supabase
+      .from("projects")
+      .select("id, requestor_id, status")
+      .eq("id", id)
+      .single();
+
+    if (projError || !project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+
+    const { data: callerProfile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", verifiedUserId)
+      .single();
+
+    const isAuthorized =
+      project.requestor_id === verifiedUserId ||
+      callerProfile?.role === "admin" ||
+      callerProfile?.role === "ict_head";
+
+    if (!isAuthorized) {
+      return NextResponse.json({ error: "Forbidden: Not authorized to inspect bids for this project" }, { status: 403 });
+    }
+
     // Fetch bids and their corresponding values using Supabase join syntax
-    // Assuming foreign keys are set up correctly: bids -> bid_values
     const { data: bids, error } = await supabase
       .from("bids")
       .select(`
@@ -33,7 +63,8 @@ export async function GET(
           value
         ),
         profiles:supplier_id (
-          reputation_score
+          reputation_score,
+          nickname
         )
       `)
       .eq("project_id", id);
@@ -42,7 +73,18 @@ export async function GET(
       throw error;
     }
 
-    return NextResponse.json({ bids });
+    // Keep bidder identities sealed until the bid is officially awarded
+    const sanitizedBids = (bids || []).map((bid: any) => {
+      if (bid.status === "won") return bid;
+      if (!bid.profiles) return bid;
+      const { nickname: _sealedNickname, ...restProfile } = bid.profiles;
+      return {
+        ...bid,
+        profiles: restProfile,
+      };
+    });
+
+    return NextResponse.json({ bids: sanitizedBids });
 
   } catch (err: any) {
     console.error("GET Bids API Error:", err);

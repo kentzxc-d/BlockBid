@@ -2,14 +2,20 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { createWalletClient, http, publicActions } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { polygonAmoy } from "viem/chains";
 import { BlockBidABI } from "@/lib/abi";
 import { verifyUser } from "@/lib/auth";
+import { activeChain } from "@/utils/network";
 
 export const dynamic = 'force-dynamic';
 
-const adminPrivateKey = process.env.ADMIN_PRIVATE_KEY || "dummy_key_for_build";
-
+const AWARD_LOCKS_KEY = "__blockbidAwardInFlightLocks";
+function getAwardLocks(): Set<string> {
+  const g = globalThis as Record<string, unknown>;
+  if (!(g[AWARD_LOCKS_KEY] instanceof Set)) {
+    g[AWARD_LOCKS_KEY] = new Set<string>();
+  }
+  return g[AWARD_LOCKS_KEY] as Set<string>;
+}
 
 export async function POST(
   req: Request,
@@ -19,7 +25,13 @@ export async function POST(
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
   const supabase = createClient(supabaseUrl, supabaseKey);
 
+  let acquiredLockForProject: string | null = null;
   try {
+    const verifiedUserId = await verifyUser(req);
+    if (!verifiedUserId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const params = await props.params;
     const { supplier_id, project_title } = await req.json();
     const projectId = params.id;
@@ -28,51 +40,81 @@ export async function POST(
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    const verifiedUserId = await verifyUser(req);
-    if (!verifiedUserId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    // Verify if the user is authorized to award this project (must be the requestor or an admin)
+    const { data: project, error: projectFetchError } = await supabase
+      .from('projects')
+      .select('requestor_id, status, title')
+      .eq('id', projectId)
+      .single();
+
+    if (projectFetchError || !project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    // Verify if the user is authorized to award this project (must be the requestor or an admin)
-    const { data: project } = await supabase.from('projects').select('requestor_id').eq('id', projectId).single();
     const { data: profile } = await supabase.from('profiles').select('role').eq('id', verifiedUserId).single();
     
-    if (project?.requestor_id !== verifiedUserId && profile?.role !== 'admin' && profile?.role !== 'ict_head') {
+    if (project.requestor_id !== verifiedUserId && profile?.role !== 'admin' && profile?.role !== 'ict_head') {
       return NextResponse.json({ error: "Forbidden: Not authorized to award this project" }, { status: 403 });
     }
 
+    if (project.status !== 'open') {
+      return NextResponse.json({ error: "Conflict: Project has already been awarded or is not open" }, { status: 409 });
+    }
+
+    const { data: winningBid, error: winningBidErr } = await supabase
+      .from('bids')
+      .select('id, on_chain_hash')
+      .eq('project_id', projectId)
+      .eq('supplier_id', supplier_id)
+      .single();
+
+    if (winningBidErr || !winningBid) {
+      return NextResponse.json({ error: "Winning supplier has no bid for this project" }, { status: 404 });
+    }
+
+    const awardLocks = getAwardLocks();
+    if (awardLocks.has(projectId)) {
+      return NextResponse.json({ error: "Conflict: Concurrent award already in progress for this project" }, { status: 409 });
+    }
+    awardLocks.add(projectId);
+    acquiredLockForProject = projectId;
+
     // --- BLOCKCHAIN TRANSACTION (Admin Relayer) ---
-    if (adminPrivateKey) {
+    const rawAdminKey = process.env.ADMIN_PRIVATE_KEY;
+    const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}` | undefined;
+    const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL;
+    const hasValidAdminKey = Boolean(rawAdminKey && /^0x?[a-fA-F0-9]{64}$/.test(rawAdminKey));
+    let awardTxHash: string | null = null;
+
+    if (hasValidAdminKey && contractAddress && (rpcUrl || process.env.NODE_ENV !== 'test')) {
       try {
-        const account = privateKeyToAccount(`0x${adminPrivateKey.replace(/^0x/, '')}`);
+        const account = privateKeyToAccount(`0x${rawAdminKey!.replace(/^0x/, '')}`);
         const client = createWalletClient({
           account,
-          chain: polygonAmoy,
-          transport: http(process.env.NEXT_PUBLIC_RPC_URL || "https://polygon-amoy-bor-rpc.publicnode.com")
+          chain: activeChain,
+          transport: http(rpcUrl || "https://polygon-amoy-bor-rpc.publicnode.com")
         }).extend(publicActions);
-
-        const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}`;
         
         // Get supplier wallet address
         const { data: profileData } = await supabase.from('profiles').select('wallet_address').eq('id', supplier_id).single();
         const realSupplierAddress = profileData?.wallet_address;
 
-        if (contractAddress && realSupplierAddress) {
+        if (realSupplierAddress) {
           console.log(`Executing finalizeAward for project ${projectId} on-chain...`);
-          const dummyHash = "0x" + "0".repeat(64);
+          const bidHash = winningBid?.on_chain_hash || ("0x" + "0".repeat(64));
           
           const hash = await client.writeContract({
             address: contractAddress,
             abi: BlockBidABI,
             functionName: 'finalizeAward',
-            args: [projectId, realSupplierAddress as `0x${string}`, dummyHash]
+            args: [projectId, realSupplierAddress as `0x${string}`, bidHash]
           });
           
-          // Wait for receipt
           await client.waitForTransactionReceipt({ hash });
+          awardTxHash = hash;
           console.log(`Blockchain award finalized. Tx Hash: ${hash}`);
         } else {
-           console.error("Missing contractAddress or supplier wallet_address for blockchain tx.");
+          console.error("Missing supplier wallet_address for blockchain tx.");
         }
       } catch (blockchainErr: any) {
         console.error("Blockchain Award Failed:", blockchainErr);
@@ -80,18 +122,27 @@ export async function POST(
       }
     }
     
-    // 1. Update project status and awarded supplier
-    const { error: updateError } = await supabase
+    // 1. Atomic conditional update so only an open project transitions to awarded
+    const awardedAt = new Date().toISOString();
+    const { data: updatedProjects, error: updateError } = await supabase
       .from('projects')
       .update({
         status: 'awarded',
-        awarded_supplier_id: supplier_id
+        awarded_supplier_id: supplier_id,
+        awarded_at: awardedAt,
+        ...(awardTxHash ? { tx_hash: awardTxHash } : {})
       })
-      .eq('id', projectId);
+      .eq('id', projectId)
+      .eq('status', 'open')
+      .select('id');
       
     if (updateError) {
       console.error("Failed to update project status:", updateError);
       return NextResponse.json({ error: updateError.message }, { status: 500 });
+    }
+
+    if (!updatedProjects || updatedProjects.length === 0) {
+      return NextResponse.json({ error: "Conflict: Project was already awarded" }, { status: 409 });
     }
     
     // 1.5 Update the winning bid's status to 'won'
@@ -115,16 +166,19 @@ export async function POST(
     // 1.7 Increase reputation score for winning supplier (Max 100)
     const { data: supplierProfile } = await supabase
       .from('profiles')
-      .select('reputation_score')
+      .select('reputation_score, nickname')
       .eq('id', supplier_id)
       .single();
 
-    if (supplierProfile && supplierProfile.reputation_score !== undefined) {
-      const newScore = Math.min(100, supplierProfile.reputation_score + 5);
-      await supabase
+    if (supplierProfile) {
+      const newScore = Math.min(100, Number(supplierProfile.reputation_score ?? 0) + 5);
+      const { error: repUpdateError } = await supabase
         .from('profiles')
         .update({ reputation_score: newScore })
         .eq('id', supplier_id);
+      if (repUpdateError) {
+        console.error("Failed to update winning supplier reputation:", repUpdateError);
+      }
     }
     
     // 2. Create a notification for the winning supplier
@@ -140,9 +194,17 @@ export async function POST(
       
     if (notifError) console.error("Failed to insert notification:", notifError);
     
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      winnerName: supplierProfile?.nickname || null,
+      ...(awardTxHash ? { tx_hash: awardTxHash } : {})
+    });
   } catch (err: any) {
     console.error("Award API error:", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
+  } finally {
+    if (acquiredLockForProject) {
+      getAwardLocks().delete(acquiredLockForProject);
+    }
   }
 }

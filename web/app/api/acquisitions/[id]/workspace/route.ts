@@ -1,8 +1,39 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { verifyUser } from "@/lib/auth";
 
 export const dynamic = 'force-dynamic';
 
+async function loadAuthorizedWorkspaceProject(req: Request, projectId: string, supabase: any) {
+  const verifiedUserId = await verifyUser(req);
+  if (!verifiedUserId) {
+    return { errorResponse: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+
+  const { data: project, error: projError } = await supabase
+    .from('projects')
+    .select('*')
+    .eq('id', projectId)
+    .single();
+
+  if (projError || !project) {
+    return { errorResponse: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
+  }
+
+  const isRequestor = project.requestor_id === verifiedUserId;
+  const isAwardedSupplier = Boolean(project.awarded_supplier_id) && project.awarded_supplier_id === verifiedUserId;
+
+  if (!isRequestor && !isAwardedSupplier) {
+    return {
+      errorResponse: NextResponse.json(
+        { error: "Forbidden: Only the requestor and awarded supplier can access this workspace" },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { verifiedUserId, project };
+}
 
 export async function GET(
   req: Request,
@@ -15,15 +46,10 @@ export async function GET(
   try {
     const params = await props.params;
     const projectId = params.id;
-    
-    // Get Project Info
-    const { data: project, error: projError } = await supabase
-      .from('projects')
-      .select('*')
-      .eq('id', projectId)
-      .single();
-      
-    if (projError) throw projError;
+
+    const auth = await loadAuthorizedWorkspaceProject(req, projectId, supabase);
+    if (auth.errorResponse) return auth.errorResponse;
+    const { project } = auth;
     
     // Get Contact Info for Requestor and Supplier
     const { data: profiles, error: profError } = await supabase
@@ -75,11 +101,28 @@ export async function POST(
 
   try {
     const params = await props.params;
-    const { sender_id, content } = await req.json();
     const projectId = params.id;
+
+    const auth = await loadAuthorizedWorkspaceProject(req, projectId, supabase);
+    if (auth.errorResponse) return auth.errorResponse;
+    const { verifiedUserId, project } = auth;
+
+    if (project.status === 'closed') {
+      return NextResponse.json({ error: "Conflict: Contract workspace is closed" }, { status: 409 });
+    }
+
+    const { sender_id, content } = await req.json();
     
     if (!sender_id || !content) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
+    }
+
+    if (String(content).toUpperCase().includes('[SYSTEM_')) {
+      return NextResponse.json({ error: "Reserved system message prefix is not allowed" }, { status: 400 });
+    }
+
+    if (sender_id !== verifiedUserId) {
+      return NextResponse.json({ error: "Forbidden: Cannot send messages as another user" }, { status: 403 });
     }
     
     // Insert Message

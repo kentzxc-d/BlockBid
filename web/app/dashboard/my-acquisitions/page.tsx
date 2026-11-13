@@ -14,13 +14,18 @@ import { useState, useEffect } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 
 export default function MyAcquisitionsPage() {
-  const { user } = usePrivy();
+  const { user, getAccessToken } = usePrivy();
   const [acquisitions, setAcquisitions] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (!user) return;
-    fetch(`/api/acquisitions?requestor_id=${user.id}`)
+    getAccessToken()
+      .then((token) =>
+        fetch(`/api/acquisitions?requestor_id=${user.id}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        })
+      )
       .then(res => res.json())
       .then(data => {
         if (data.projects) {

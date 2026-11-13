@@ -251,8 +251,8 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
 
     } catch (err: any) {
       console.error("Submission Error:", err);
-      setError(err.message || "Failed to submit bid");
-      console.log(`Error submitting bid: ${err.message || "Unknown error"}`);
+      const message = err?.shortMessage || err?.message || "Failed to submit bid";
+      setError(`Error submitting bid: ${message}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -319,6 +319,11 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
 
 
       <div className="bg-surface rounded-md p-6 md:p-8 border border-border shadow-sm mb-8">
+        {error && (
+          <div role="alert" className="mb-6 p-4 bg-danger/10 border border-danger text-danger rounded-md font-mono text-xs font-bold">
+            {error}
+          </div>
+        )}
 
         <div className="mb-8 p-5 bg-gray-50 rounded-md border border-border">
           <h3 className="font-heading font-bold text-text-main text-lg mb-2 uppercase">{project.title}</h3>
@@ -423,6 +428,12 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
               <p className="font-mono text-[10px] text-text-muted leading-relaxed italic">
                 By confirming, the Bid Bond will be held in escrow. If you win and subsequently withdraw, these funds will be permanently forfeited as a penalty.
               </p>
+
+              {error && (
+                <div role="alert" className="p-3 bg-danger/10 border border-danger text-danger rounded-md font-mono text-xs font-bold">
+                  {error}
+                </div>
+              )}
             </div>
 
             <div className="p-4 bg-surface border-t border-border flex justify-end gap-3">

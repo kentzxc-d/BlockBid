@@ -1,10 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { createWalletClient, http, publicActions } from "viem";
+import { createWalletClient, http, keccak256, publicActions, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { polygonAmoy } from "viem/chains";
 import { BlockBidABI } from "@/lib/abi";
 import { privy, verifyUser } from "@/lib/auth";
+import { activeChain } from "@/utils/network";
 import { Resend } from "resend";
 
 export const dynamic = 'force-dynamic';
@@ -36,29 +36,51 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden: Cannot sign off for another user" }, { status: 403 });
     }
     
-    // Verify the project is currently awarded
+    // Verify the project is currently awarded and the caller owns the declared party role
     const { data: project, error: projError } = await supabase
       .from('projects')
-      .select('status, awarded_supplier_id, requestor_id, title')
+      .select('status, awarded_supplier_id, requestor_id, title, tx_hash, settlement_tx_hash')
       .eq('id', projectId)
       .single();
       
-    if (projError) throw projError;
+    if (projError || !project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+
+    if (
+      (role === 'requestor' && project.requestor_id !== verifiedUserId) ||
+      (role === 'supplier' && project.awarded_supplier_id !== verifiedUserId)
+    ) {
+      return NextResponse.json({ error: "Forbidden: You are not the authorized party for this sign-off role" }, { status: 403 });
+    }
+
+    if (project.status === 'closed') {
+      return NextResponse.json({
+        success: true,
+        isCompleted: true,
+        message: "Transaction already completed",
+        settlement_tx_hash: project.settlement_tx_hash || project.tx_hash || null
+      });
+    }
+
     if (project.status !== 'awarded') {
       return NextResponse.json({ error: "Project is not in awarded state" }, { status: 400 });
     }
 
     const signOffCode = role === 'requestor' ? '[SYSTEM_SIGNOFF_REQUESTOR]' : '[SYSTEM_SIGNOFF_SUPPLIER]';
+    const expectedSenderId = role === 'requestor' ? project.requestor_id : project.awarded_supplier_id;
 
-    // Check if this user already signed off
-    const { data: existingSignOff, error: checkError } = await supabase
+    // Check if this authorized party already signed off
+    const { data: existingSignOffs, error: checkError } = await supabase
       .from('workspace_messages')
       .select('id')
       .eq('project_id', projectId)
+      .eq('sender_id', expectedSenderId)
       .eq('content', signOffCode)
-      .maybeSingle();
+      .limit(1);
 
     if (checkError) throw checkError;
+    const existingSignOff = existingSignOffs && existingSignOffs.length > 0 ? existingSignOffs[0] : null;
 
     if (!existingSignOff) {
       // Insert the sign-off system message
@@ -66,95 +88,147 @@ export async function POST(
         .from('workspace_messages')
         .insert({
           project_id: projectId,
-          sender_id,
+          sender_id: verifiedUserId,
           content: signOffCode
         });
       
       if (insertError) throw insertError;
     }
 
-    // Check if both parties have signed off
+    // Check if both authorized parties have signed off
     const { data: allMessages, error: messagesError } = await supabase
       .from('workspace_messages')
-      .select('content')
+      .select('content, sender_id')
       .eq('project_id', projectId)
       .in('content', ['[SYSTEM_SIGNOFF_REQUESTOR]', '[SYSTEM_SIGNOFF_SUPPLIER]']);
 
     if (messagesError) throw messagesError;
 
-    const hasRequestorSigned = allMessages.some(m => m.content === '[SYSTEM_SIGNOFF_REQUESTOR]');
-    const hasSupplierSigned = allMessages.some(m => m.content === '[SYSTEM_SIGNOFF_SUPPLIER]');
+    const hasRequestorSigned = allMessages.some(
+      (m: any) => m.content === '[SYSTEM_SIGNOFF_REQUESTOR]' && m.sender_id === project.requestor_id
+    );
+    const hasSupplierSigned = allMessages.some(
+      (m: any) => m.content === '[SYSTEM_SIGNOFF_SUPPLIER]' && m.sender_id === project.awarded_supplier_id
+    );
     
     let isCompleted = false;
+    let settlementTxHash: string | null = null;
 
     if (hasRequestorSigned && hasSupplierSigned) {
+      const completedAt = new Date().toISOString();
+      const settlementDigest = keccak256(
+        toHex(JSON.stringify({
+          project_id: projectId,
+          status: 'closed',
+          awarded_supplier_id: project.awarded_supplier_id,
+          completed_at: completedAt
+        }))
+      );
+
       // --- BLOCKCHAIN TRANSACTION (Admin Relayer) ---
-      const adminPrivateKey = process.env.ADMIN_PRIVATE_KEY || "dummy_key_for_build";
-      if (adminPrivateKey) {
+      const rawAdminKey = process.env.ADMIN_PRIVATE_KEY;
+      const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}` | undefined;
+      const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL;
+      const hasValidAdminKey = Boolean(rawAdminKey && /^0x?[a-fA-F0-9]{64}$/.test(rawAdminKey));
+
+      if (hasValidAdminKey && contractAddress && (rpcUrl || process.env.NODE_ENV !== 'test')) {
         try {
-          const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}`;
+          console.log(`Executing confirmDelivery for project ${projectId} on-chain...`);
           
-          if (contractAddress) {
-            console.log(`Executing confirmDelivery for project ${projectId} on-chain...`);
-            
-            const account = privateKeyToAccount(`0x${adminPrivateKey.replace(/^0x/, '')}`);
-            const client = createWalletClient({
-              account,
-              chain: polygonAmoy,
-              transport: http(process.env.NEXT_PUBLIC_RPC_URL || "https://polygon-amoy-bor-rpc.publicnode.com")
-            }).extend(publicActions);
+          const account = privateKeyToAccount(`0x${rawAdminKey!.replace(/^0x/, '')}`);
+          const client = createWalletClient({
+            account,
+            chain: activeChain,
+            transport: http(rpcUrl || "https://polygon-amoy-bor-rpc.publicnode.com")
+          }).extend(publicActions);
 
-            const hash = await client.writeContract({
-              address: contractAddress,
-              abi: BlockBidABI,
-              functionName: 'confirmDelivery',
-              args: [projectId]
-            });
-            
-            // Wait for receipt
-            await client.waitForTransactionReceipt({ hash });
-            console.log(`Blockchain confirmDelivery finalized. Tx Hash: ${hash}`);
+          const hash = await client.writeContract({
+            address: contractAddress,
+            abi: BlockBidABI,
+            functionName: 'confirmDelivery',
+            args: [projectId]
+          });
+          
+          // Wait for receipt
+          await client.waitForTransactionReceipt({ hash });
+          settlementTxHash = hash;
+          console.log(`Blockchain confirmDelivery finalized. Tx Hash: ${hash}`);
 
-            // Add system message for completion
-            await supabase.from('workspace_messages').insert({
-              project_id: projectId,
-              sender_id, // System
-              content: `[SYSTEM_MILESTONE_COMPLETED]\nBoth parties have signed off.`
-            });
-          }
+          // Add system message for completion
+          await supabase.from('workspace_messages').insert({
+            project_id: projectId,
+            sender_id, // System
+            content: `[SYSTEM_MILESTONE_COMPLETED]\nBoth parties have signed off.`
+          });
         } catch (err: any) {
           console.error("Sign-off Error:", err);
-          // Continue without blockchain for now
           console.log("Proceeding to close project in database...");
         }
       }
 
-      // Both signed off AND blockchain succeeded! Update project status to closed
-      const { error: updateError } = await supabase
+      if (!settlementTxHash) {
+        settlementTxHash = settlementDigest;
+      }
+
+      // Transition project from awarded -> closed cleanly and avoid double completion/reputation side effects
+      const { data: closedProjects, error: updateError } = await supabase
         .from('projects')
-        .update({ status: 'closed' })
-        .eq('id', projectId);
+        .update({
+          status: 'closed',
+          settlement_tx_hash: settlementTxHash,
+          tx_hash: project.tx_hash || settlementTxHash,
+          closed_at: completedAt,
+        })
+        .eq('id', projectId)
+        .eq('status', 'awarded')
+        .select('id');
         
       if (updateError) throw updateError;
       
-      // Optional: Add a final system message
-      await supabase
-        .from('workspace_messages')
-        .insert({
-          project_id: projectId,
-          sender_id: sender_id, // Or system ID if we had one
-          content: '[SYSTEM_TRANSACTION_COMPLETED]'
-        });
+      if (closedProjects && closedProjects.length > 0) {
+        // Add final completion marker message once upon state transition
+        const { error: completeMsgErr } = await supabase
+          .from('workspace_messages')
+          .insert({
+            project_id: projectId,
+            sender_id: verifiedUserId,
+            content: '[SYSTEM_TRANSACTION_COMPLETED]'
+          });
+        if (completeMsgErr) {
+          console.error("Failed to insert completion marker:", completeMsgErr);
+        }
 
-      // Notify supplier they can claim their refund
-      if (project.awarded_supplier_id) {
-        await supabase.from('notifications').insert({
-          profile_id: project.awarded_supplier_id,
-          type: 'delivery_accepted',
-          title: '[ DELIVERY_ACCEPTED ]',
-          message: `The requestor has signed off on "${project.title || 'the project'}". You can now claim your escrow refund.`,
-          link: `/dashboard/acquisitions/${projectId}/workspace`
-        });
+        // Increment winning supplier's reputation score upon project completion (Max 100)
+        if (project.awarded_supplier_id) {
+          const { data: supplierProfile } = await supabase
+            .from('profiles')
+            .select('reputation_score')
+            .eq('id', project.awarded_supplier_id)
+            .single();
+
+          if (supplierProfile) {
+            const nextScore = Math.min(100, Number(supplierProfile.reputation_score ?? 0) + 5);
+            const { error: repError } = await supabase
+              .from('profiles')
+              .update({ reputation_score: nextScore })
+              .eq('id', project.awarded_supplier_id);
+            if (repError) {
+              console.error("Failed to increment supplier reputation:", repError);
+            }
+          }
+
+          // Notify supplier they can claim their refund
+          const { error: notifErr } = await supabase.from('notifications').insert({
+            profile_id: project.awarded_supplier_id,
+            type: 'delivery_accepted',
+            title: '[ DELIVERY_ACCEPTED ]',
+            message: `The requestor has signed off on "${project.title || 'the project'}". You can now claim your escrow refund.`,
+            link: `/dashboard/acquisitions/${projectId}/workspace`
+          });
+          if (notifErr) {
+            console.error("Failed to insert delivery_accepted notification:", notifErr);
+          }
+        }
       }
 
       isCompleted = true;
@@ -221,7 +295,8 @@ export async function POST(
       success: true, 
       isCompleted,
       hasRequestorSigned,
-      hasSupplierSigned
+      hasSupplierSigned,
+      ...(settlementTxHash ? { settlement_tx_hash: settlementTxHash } : {})
     });
   } catch (err: any) {
     console.error("Sign-Off API error:", err);

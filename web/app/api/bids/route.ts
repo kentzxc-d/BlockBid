@@ -18,6 +18,27 @@ export async function POST(request: Request) {
 
   try {
     const rawBody = await request.json();
+
+    if (rawBody?.supplier_id && rawBody.supplier_id !== verifiedUserId) {
+      return NextResponse.json({ error: "Forbidden: Cannot submit bid for another user" }, { status: 403 });
+    }
+
+    // --- VERIFICATION CHECK ---
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('verification_status')
+      .eq('id', verifiedUserId)
+      .single();
+
+    if (profileError || !profile) {
+      return NextResponse.json({ error: "Failed to verify supplier status." }, { status: 500 });
+    }
+
+    if (profile.verification_status !== 'verified') {
+      return NextResponse.json({ error: "Unauthorized. Only verified suppliers can submit bids." }, { status: 403 });
+    }
+    // --- END VERIFICATION CHECK ---
+
     const parseResult = BidSchema.safeParse(rawBody);
 
     if (!parseResult.success) {
@@ -30,21 +51,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden: Cannot submit bid for another user" }, { status: 403 });
     }
 
-    // --- VERIFICATION CHECK ---
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('verification_status')
-      .eq('id', supplier_id)
+    const { data: projectData, error: projectFetchError } = await supabase
+      .from('projects')
+      .select('id, status, requestor_id, title')
+      .eq('id', project_id)
       .single();
 
-    if (profileError || !profile) {
-      return NextResponse.json({ error: "Failed to verify supplier status." }, { status: 500 });
+    if (projectFetchError || !projectData) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    if (profile.verification_status !== 'verified') {
-      return NextResponse.json({ error: "Unauthorized. Only verified suppliers can submit bids." }, { status: 403 });
+    if (projectData.status !== 'open') {
+      return NextResponse.json({ error: "Conflict: Project is not open for bidding" }, { status: 409 });
     }
-    // --- END VERIFICATION CHECK ---
 
     // --- BID BOND LOGIC ---
     // Removed! Bid Bond deduction is now handled on-chain by the BlockBid Escrow Smart Contract.
@@ -88,18 +107,15 @@ export async function POST(request: Request) {
       .insert(valuesToInsert);
 
     if (valuesError) {
-      // In a robust system, rollback bid insertion here
+      const { error: rollbackError } = await supabase.from("bids").delete().eq("id", bidId);
+      if (rollbackError) {
+        console.error("Failed to rollback bid after bid_values failure:", rollbackError);
+      }
       throw valuesError;
     }
 
     // 3. Notify the Requestor (Agency)
-    const { data: projectData } = await supabase
-      .from('projects')
-      .select('requestor_id, title')
-      .eq('id', project_id)
-      .single();
-
-    if (projectData && projectData.requestor_id) {
+    if (projectData.requestor_id) {
       await supabase.from('notifications').insert({
         profile_id: projectData.requestor_id,
         type: 'bid_received',
@@ -118,16 +134,29 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+  const verifiedUserId = await verifyUser(request);
+  if (!verifiedUserId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
   const supabase = createClient(supabaseUrl, supabaseKey);
 
   try {
     const { searchParams } = new URL(request.url);
-    const supplier_id = searchParams.get("supplier_id");
-    
-    if (!supplier_id) {
-      return NextResponse.json({ error: "Missing supplier_id" }, { status: 400 });
+    const supplier_id = searchParams.get("supplier_id") || verifiedUserId;
+
+    if (supplier_id !== verifiedUserId) {
+      const { data: callerProfile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", verifiedUserId)
+        .single();
+
+      if (callerProfile?.role !== "admin") {
+        return NextResponse.json({ error: "Forbidden: Cannot view another supplier's bids" }, { status: 403 });
+      }
     }
     
     const { data: bids, error } = await supabase
@@ -135,6 +164,8 @@ export async function GET(request: Request) {
       .select(`
         id,
         project_id,
+        anonymous_alias,
+        on_chain_hash,
         status,
         created_at,
         projects (

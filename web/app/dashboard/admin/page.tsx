@@ -41,6 +41,9 @@ export default function AdminOverview() {
   
   const [pendingProjects, setPendingProjects] = useState<any[]>([]);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [rejectingProject, setRejectingProject] = useState<any | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (adminData?.pendingProjects) {
@@ -51,9 +54,10 @@ export default function AdminOverview() {
   const stats = adminData?.stats || { totalUsers: 0, totalAcquisitions: 0, totalBids: 0, totalWonContracts: 0 };
   const analytics = adminData?.analytics || [];
 
-  const handleAction = async (projectId: string, action: 'approve' | 'reject') => {
+  const handleAction = async (projectId: string, action: 'approve' | 'reject', reason?: string) => {
     if (!user) return;
     setProcessingId(projectId);
+    setActionError(null);
     try {
       const token = await getAccessToken();
       const res = await fetch("/api/admin/approve-project", {
@@ -62,18 +66,24 @@ export default function AdminOverview() {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
-        body: JSON.stringify({ project_id: projectId, status: action, reviewer_id: user?.id })
+        body: JSON.stringify({
+          project_id: projectId,
+          status: action,
+          reviewer_id: user?.id,
+          ...(action === 'reject' && reason?.trim() ? { reason: reason.trim() } : {})
+        })
       });
       const data = await res.json();
-      if (data.success) {
-        // Remove from list
+      if (res.ok && data.success) {
         setPendingProjects(prev => prev.filter(p => p.id !== projectId));
+        setRejectingProject(null);
+        setRejectReason("");
       } else {
-        console.log(data.error || "Failed to process project");
+        setActionError(data.error || "Failed to process project");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      console.log("Network error");
+      setActionError(err?.message || "Network error");
     } finally {
       setProcessingId(null);
     }
@@ -81,7 +91,7 @@ export default function AdminOverview() {
 
   if (loadingProfile) {
     return (
-      <RoleGuard allowedRoles={["admin"]}>
+      <RoleGuard allowedRoles={["admin", "ict_head"]}>
         <div className="flex-1 flex flex-col items-center justify-center min-h-[70vh]">
           <div className="flex flex-col items-center gap-4 animate-pulse">
             <h2 className="text-xl font-bold text-text-main font-heading tracking-widest uppercase">
@@ -102,7 +112,7 @@ export default function AdminOverview() {
   }
 
   return (
-    <RoleGuard allowedRoles={["admin"]}>
+    <RoleGuard allowedRoles={["admin", "ict_head"]}>
       <div className="py-6 px-4 md:py-10 md:px-8 max-w-6xl mx-auto w-full space-y-8">
         {/* Header */}
         <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-border pb-6">
@@ -172,6 +182,131 @@ export default function AdminOverview() {
           </div>
 
         </div>
+
+        {/* Pending Approvals Queue */}
+        <div className="mb-12">
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
+            <h2 className="text-xl font-bold text-text-main font-heading tracking-tight uppercase">
+              <span className="text-primary">[</span> PENDING_APPROVALS <span className="text-primary">]</span>
+            </h2>
+            <span className="w-fit px-3 py-1 bg-amber-500/10 text-amber-600 border border-amber-500/20 rounded-md font-mono text-xs font-bold tracking-widest uppercase">
+              {pendingProjects.length} Awaiting Review
+            </span>
+          </div>
+
+          {actionError && (
+            <div className="mb-4 p-4 bg-danger/10 border border-danger text-danger font-mono text-xs font-bold uppercase tracking-widest rounded-md">
+              [ ERROR: {actionError} ]
+            </div>
+          )}
+
+          {pendingProjects.length === 0 ? (
+            <div className="bg-surface rounded-md p-8 border border-border text-center">
+              <p className="text-text-muted font-mono text-xs uppercase tracking-widest">
+                No acquisitions awaiting approval.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4">
+              {pendingProjects.map((project) => (
+                <div
+                  key={project.id}
+                  className="bg-surface rounded-md p-6 border border-border flex flex-col md:flex-row md:items-center justify-between gap-6 hover:border-text-main transition-colors"
+                >
+                  <div className="space-y-2 flex-1">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h3 className="font-heading font-bold text-lg text-text-main uppercase tracking-tight">
+                        {project.title}
+                      </h3>
+                      <span className="px-2.5 py-0.5 bg-amber-500/10 text-amber-600 border border-amber-500/20 font-mono text-[10px] font-bold uppercase tracking-widest rounded-md">
+                        PENDING_APPROVAL
+                      </span>
+                    </div>
+                    {project.description && (
+                      <p className="font-mono text-xs text-text-muted leading-relaxed">
+                        {project.description}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-6 font-mono text-[11px] text-text-muted uppercase tracking-widest pt-1">
+                      <span>Location: <strong className="text-text-main">{project.location || "Various"}</strong></span>
+                      <span>Budget: <strong className="text-text-main">{project.budget ? `₱${Number(project.budget).toLocaleString()}` : "TBD"}</strong></span>
+                      <span>Deadline: <strong className="text-text-main">{project.deadline ? new Date(project.deadline).toLocaleDateString() : "N/A"}</strong></span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleAction(project.id, 'approve')}
+                      disabled={processingId === project.id}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-emerald-700 transition-colors disabled:opacity-50"
+                    >
+                      <CheckCircleIcon className="w-4 h-4 stroke-2" />
+                      {processingId === project.id ? "PROCESSING..." : "APPROVE"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRejectingProject(project);
+                        setRejectReason("");
+                      }}
+                      disabled={processingId === project.id}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-surface border border-danger/40 text-danger rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-danger hover:text-white transition-colors disabled:opacity-50"
+                    >
+                      <XCircleIcon className="w-4 h-4 stroke-2" />
+                      REJECT
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Reject Reason Modal */}
+        {rejectingProject && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
+            <div role="dialog" aria-modal="true" className="bg-surface w-full max-w-md border border-danger rounded-md shadow-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 text-danger">
+                <ExclamationTriangleIcon className="w-5 h-5 stroke-2" />
+                <h3 className="font-heading font-bold text-lg uppercase tracking-tight">
+                  Reject Acquisition
+                </h3>
+              </div>
+              <p className="font-mono text-xs text-text-muted uppercase tracking-widest leading-relaxed">
+                Rejecting <strong className="text-text-main">{rejectingProject.title}</strong>. Provide the compliance reason recorded on audit trail:
+              </p>
+              <textarea
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                rows={4}
+                placeholder="Enter rejection reason..."
+                className="w-full bg-background border border-border rounded-md p-3 font-mono text-xs text-text-main focus:outline-none focus:border-danger resize-none"
+              />
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRejectingProject(null);
+                    setRejectReason("");
+                  }}
+                  disabled={processingId === rejectingProject.id}
+                  className="px-5 py-2.5 bg-background border border-border rounded-md font-mono text-xs font-bold tracking-widest uppercase text-text-main hover:bg-gray-50 disabled:opacity-50"
+                >
+                  CANCEL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAction(rejectingProject.id, 'reject', rejectReason)}
+                  disabled={processingId === rejectingProject.id || !rejectReason.trim()}
+                  className="px-5 py-2.5 bg-danger text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-danger/90 disabled:opacity-50"
+                >
+                  {processingId === rejectingProject.id ? "REJECTING..." : "CONFIRM_REJECTION"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Temporary Funding Section */}
         <div className="mb-12 bg-surface rounded-md p-6 border-2 border-primary/30 shadow-[4px_4px_0px_0px_rgba(59,130,246,0.1)]">

@@ -28,67 +28,107 @@ export const ProfileSchema = z.object({
   contact_number: z.string().max(20).optional().nullable(),
 });
 
+const EntityId = z.string().min(1, "ID is required");
+
+const coerceOptionalPositiveNumber = z.preprocess((val) => {
+  if (val === "" || val === undefined || val === null) return null;
+  if (typeof val === "string") {
+    const parsed = Number(val.trim());
+    return Number.isNaN(parsed) ? val : parsed;
+  }
+  return val;
+}, z.number().positive().finite().nullable().optional());
+
 export const IdQuerySchema = z.object({
-  id: z.string().uuid().optional(),
+  id: EntityId.optional(),
   wallet_address: EthereumAddress.optional(),
 });
 
 export const AcquisitionSchema = z.object({
-  requestor_id: z.string().uuid(),
+  requestor_id: EntityId,
   title: createSanitizedString(3, 255),
   description: SanitizedString.optional().nullable(),
-  deadline: z.string().datetime(), // ISO 8601 string
-  budget: z.number().positive().optional().nullable(),
+  deadline: z.string().refine((val) => !Number.isNaN(Date.parse(val)), "Invalid deadline date"),
+  budget: coerceOptionalPositiveNumber,
   location: createSanitizedString(undefined, 200).optional().nullable(),
   contact_name: createSanitizedString(undefined, 100).optional().nullable(),
-  contact_number: z.string().max(20).optional().nullable(),
+  contact_number: z.string().max(30).optional().nullable(),
   criteria: z.array(
     z.object({
-      id: z.string(),
-      description: SanitizedString,
-      weight: z.number().min(0).max(100)
-    })
+      id: z.string().optional(),
+      name: createSanitizedString(1, 200).optional(),
+      description: SanitizedString.optional().nullable(),
+      weight: z.coerce.number().min(0).max(100)
+    }).refine(
+      (c) => Boolean((c.name && c.name.trim()) || (c.description && c.description.trim())),
+      "Criterion name or description is required"
+    )
   ).min(1, "At least one criterion is required")
 });
 
+const BidValueSchema = z.union([
+  z.object({
+    criteria_id: z.string().min(1),
+    value: SanitizedString
+  }),
+  z.object({
+    criterion_id: z.string().min(1),
+    proposed_value: SanitizedString
+  }).transform((item) => ({
+    criteria_id: item.criterion_id,
+    value: item.proposed_value
+  }))
+]);
+
 export const BidSchema = z.object({
   project_id: z.string().uuid(),
-  supplier_id: z.string().uuid(),
+  supplier_id: EntityId,
   anonymous_alias: createSanitizedString(3, 100),
   on_chain_hash: z.string().min(10).optional().nullable(),
-  bid_values: z.array(
-    z.object({
-      criterion_id: z.string(),
-      proposed_value: SanitizedString
-    })
-  ).min(1, "Bid values are required")
+  bid_values: z.array(BidValueSchema).min(1, "Bid values are required")
 });
+
+const EvaluateCriterionSchema = z.object({
+  id: z.string().optional(),
+  name: SanitizedString.optional(),
+  description: SanitizedString.optional().nullable(),
+  weight: z.coerce.number()
+}).transform((c) => ({
+  ...c,
+  name: c.name || c.description || "Criterion"
+}));
+
+const EvaluateBidInputSchema = z.union([
+  z.object({
+    bidId: EntityId,
+    supplierAlias: SanitizedString,
+    proposalAnswers: z.array(
+      z.object({
+        criteria: SanitizedString,
+        value: z.any()
+      })
+    )
+  }),
+  z.object({
+    id: EntityId,
+    supplier_id: EntityId.optional(),
+    anonymous_alias: SanitizedString,
+    bid_values: z.record(z.string(), z.any())
+  })
+]);
 
 export const EvaluateBidsSchema = z.object({
   procurementDetails: z.object({
-    title: SanitizedString.optional(),
-    description: SanitizedString.optional(),
-    budget: z.number().optional().nullable()
+    title: SanitizedString.optional().nullable(),
+    description: SanitizedString.optional().nullable(),
+    budget: z.union([z.number(), SanitizedString]).optional().nullable()
   }).optional(),
-  criteria: z.array(
-    z.object({
-      id: z.string(),
-      description: SanitizedString,
-      weight: z.number()
-    })
-  ),
-  bids: z.array(
-    z.object({
-      id: z.string().uuid(),
-      supplier_id: z.string().uuid(),
-      anonymous_alias: SanitizedString,
-      bid_values: z.record(z.string(), z.any()) // Flexible but structured
-    })
-  )
+  criteria: z.array(EvaluateCriterionSchema).min(1),
+  bids: z.array(EvaluateBidInputSchema)
 });
 
 export const BenchmarkProposalSchema = z.object({
-  supplier_id: z.string().uuid(),
+  supplier_id: EntityId,
   item_name: createSanitizedString(2),
   category: SanitizedString,
   subcategory: SanitizedString.optional().nullable(),
@@ -98,14 +138,17 @@ export const BenchmarkProposalSchema = z.object({
 });
 
 export const AdminUsersSchema = z.object({
-  admin_id: z.string().uuid(),
-  target_user_id: z.string().uuid(),
-  new_role: z.enum(["supplier", "agency", "admin", "ict_head"])
+  admin_id: EntityId,
+  target_user_id: EntityId,
+  new_role: z.enum(["supplier", "agency", "admin", "ict_head", "requestor"])
 });
 
 export const AdminApproveSchema = z.object({
   project_id: z.string().uuid(),
-  status: z.enum(["approve", "reject"])
+  status: z.enum(["approve", "reject"]),
+  reason: SanitizedString.optional().nullable(),
+  rejection_reason: SanitizedString.optional().nullable(),
+  reviewer_id: EntityId.optional().nullable()
 });
 
 export const CheckoutSchema = z.object({
@@ -114,6 +157,6 @@ export const CheckoutSchema = z.object({
 });
 
 export const GasSponsorSchema = z.object({
-  user_id: z.string().uuid(),
+  user_id: EntityId,
   wallet_address: EthereumAddress
 });

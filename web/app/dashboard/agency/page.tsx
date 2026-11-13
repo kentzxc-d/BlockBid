@@ -11,7 +11,7 @@ import { useProfile } from "@/contexts/ProfileContext";
 import WalletBanner from "@/components/WalletBanner";
 
 export default function AgencyDashboard() {
-  const { ready, user } = usePrivy();
+  const { ready, user, getAccessToken } = usePrivy();
   const { profile } = useProfile();
   const [acquisitions, setAcquisitions] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -42,7 +42,12 @@ export default function AgencyDashboard() {
 
   useEffect(() => {
     if (!user) return;
-    fetch(`/api/acquisitions?requestor_id=${user.id}`)
+    getAccessToken()
+      .then((token) =>
+        fetch(`/api/acquisitions?requestor_id=${user.id}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        })
+      )
       .then(res => res.json())
       .then(data => {
         if (data.projects) {

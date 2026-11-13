@@ -2,7 +2,7 @@
 
 import { usePrivy, useWallets } from "@privy-io/react-auth";
 import { createWalletClient, custom } from "viem";
-import { polygonAmoy } from "viem/chains";
+import { activeChain } from "@/utils/network";
 import { BlockBidABI } from "@/lib/abi";
 import { useEffect, useState, useRef, use } from "react";
 import { ArrowLeftIcon, LockClosedIcon, DocumentArrowDownIcon, PaperAirplaneIcon, XMarkIcon, FingerPrintIcon, CheckBadgeIcon } from "@heroicons/react/24/outline";
@@ -30,13 +30,14 @@ type Profile = {
 
 export default function WorkspacePage(props: { params: Promise<{ id: string }> }) {
   const params = use(props.params);
-  const { user, getAccessToken } = usePrivy();
+  const { user, ready, getAccessToken } = usePrivy();
   const { profile } = useProfile();
   const [project, setProject] = useState<any>(null);
   const [requestor, setRequestor] = useState<Profile | null>(null);
   const [supplier, setSupplier] = useState<Profile | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [signingOff, setSigningOff] = useState(false);
@@ -50,9 +51,17 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
 
   const fetchWorkspace = async () => {
     try {
-      const res = await fetch(`/api/acquisitions/${params.id}/workspace`);
+      const token = await getAccessToken();
+      const res = await fetch(`/api/acquisitions/${params.id}/workspace`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.status === 401 || res.status === 403) {
+        setAccessDenied(true);
+        return;
+      }
       const data = await res.json();
       if (data.success) {
+        setAccessDenied(false);
         setProject(data.project);
         setRequestor(data.requestorProfile);
         setSupplier(data.supplierProfile);
@@ -66,10 +75,11 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
   };
 
   useEffect(() => {
+    if (!ready) return;
     fetchWorkspace();
     const interval = setInterval(fetchWorkspace, 10000); // Poll for new messages
     return () => clearInterval(interval);
-  }, [params.id]);
+  }, [params.id, ready, user?.id]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -84,9 +94,13 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
     setInput("");
 
     try {
+      const token = await getAccessToken();
       const res = await fetch(`/api/acquisitions/${params.id}/workspace`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ sender_id: profile.id, content })
       });
       const data = await res.json();
@@ -160,7 +174,7 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
       const provider = await wallet.getEthereumProvider();
       const client = createWalletClient({
         account: wallet.address as `0x${string}`,
-        chain: polygonAmoy,
+        chain: activeChain,
         transport: custom(provider)
       });
 
@@ -186,6 +200,16 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
         <div className="animate-pulse font-mono text-sm font-bold tracking-widest text-primary uppercase">
           [ INITIALIZING_SECURE_WORKSPACE ]
         </div>
+      </div>
+    );
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="p-8 flex flex-col items-center justify-center">
+        <LockClosedIcon className="w-12 h-12 text-danger mb-4" />
+        <h2 className="font-mono text-lg font-bold text-danger uppercase">[ ACCESS_DENIED ]</h2>
+        <p className="text-text-muted mt-2 text-sm">Only the agency and the awarded supplier can view this channel.</p>
       </div>
     );
   }

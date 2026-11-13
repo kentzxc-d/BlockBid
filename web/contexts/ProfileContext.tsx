@@ -35,7 +35,7 @@ const ProfileContext = createContext<ProfileContextType>({
 });
 
 export function ProfileProvider({ children }: { children: React.ReactNode }) {
-  const { user, ready, authenticated } = usePrivy();
+  const { user, ready, authenticated, getAccessToken } = usePrivy();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
 
@@ -61,13 +61,15 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         if (data.profile) {
           setProfile(data.profile);
           
-          // Pre-fetch admin data if user is an admin
-          if (data.profile.role === 'admin') {
+          // Pre-fetch admin data if user is an admin or ICT head
+          if (data.profile.role === 'admin' || data.profile.role === 'ict_head') {
             try {
+              const token = await getAccessToken();
+              const authHeaders: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
               const [statsRes, projectsRes, analyticsRes] = await Promise.all([
-                fetch(`/api/admin/stats?admin_id=${user!.id}`),
-                fetch(`/api/admin/pending-projects?admin_id=${user!.id}`),
-                fetch(`/api/admin/analytics?admin_id=${user!.id}`)
+                fetch(`/api/admin/stats`, { headers: authHeaders }),
+                fetch(`/api/admin/pending-projects`, { headers: authHeaders }),
+                fetch(`/api/admin/analytics`, { headers: authHeaders })
               ]);
               
               const statsData = await statsRes.json();
@@ -88,7 +90,10 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
           // Pre-fetch supplier data if user is a supplier
           if (data.profile.role === 'supplier') {
             try {
-              const bidsRes = await fetch(`/api/bids?supplier_id=${user!.id}`);
+              const token = await getAccessToken();
+              const bidsRes = await fetch(`/api/bids?supplier_id=${user!.id}`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {}
+              });
               const bidsData = await bidsRes.json();
               setSupplierData({
                 bids: bidsData.bids || []

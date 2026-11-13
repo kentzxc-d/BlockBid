@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Limit reached: You can only have up to 5 active or pending projects at a time." }, { status: 400 });
     }
 
-    const projectStatus = "open";
+    const projectStatus = "pending_approval";
 
     // 3. Insert Project into the database
     const { data: projectData, error: projectError } = await supabase
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
     // 4. Format and insert Criteria
     const criteriaToInsert = criteria.map((c: any) => ({
       project_id: projectId,
-      name: c.name,
+      name: c.name || c.description || "Criterion",
       description: c.description || "",
       weight_percentage: c.weight
     }));
@@ -105,7 +105,13 @@ export async function POST(request: Request) {
       .insert(criteriaToInsert);
 
     if (criteriaError) {
-      // In a robust system, we would rollback the project insertion here if criteria fails
+      const { error: rollbackError } = await supabase
+        .from("projects")
+        .delete()
+        .eq("id", projectId);
+      if (rollbackError) {
+        console.error("Failed to rollback project after criteria error:", rollbackError);
+      }
       throw criteriaError;
     }
 
@@ -145,6 +151,28 @@ export async function GET(request: Request) {
     
     if (filter === "open") {
       query = query.eq("status", "open");
+    } else {
+      const verifiedUserId = await verifyUser(request);
+      let allowNonPublic = false;
+
+      if (verifiedUserId) {
+        if (requestor_id && verifiedUserId === requestor_id) {
+          allowNonPublic = true;
+        } else {
+          const { data: callerProfile } = await supabase
+            .from("profiles")
+            .select("role")
+            .eq("id", verifiedUserId)
+            .single();
+          if (callerProfile?.role === "admin" || callerProfile?.role === "ict_head") {
+            allowNonPublic = true;
+          }
+        }
+      }
+
+      if (!allowNonPublic) {
+        query = query.in("status", ["open", "awarded", "closed"]);
+      }
     }
     if (requestor_id) {
       query = query.eq("requestor_id", requestor_id);
