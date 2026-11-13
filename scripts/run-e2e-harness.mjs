@@ -582,7 +582,34 @@ async function main() {
   let nextProc = null;
   let fakeSupabase = null;
   let controlServer = null;
+  let pwProc = null;
   let exitCode = 1;
+  let cleanedUp = false;
+
+  const cleanupProcesses = async () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    killProcessTree(pwProc);
+    killProcessTree(nextProc);
+    killProcessTree(hardhatProc);
+    await Promise.allSettled([
+      controlServer?.close?.(),
+      fakeSupabase?.close?.(),
+    ]);
+  };
+
+  const onSignal = (signal) => {
+    console.error(`Received ${signal}; cleaning up E2E harness child processes...`);
+    killProcessTree(pwProc);
+    killProcessTree(nextProc);
+    killProcessTree(hardhatProc);
+    cleanupProcesses().finally(() => {
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    });
+  };
+
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
 
   try {
     const rpcUrl = `http://127.0.0.1:${PORTS.hardhat}`;
@@ -723,7 +750,7 @@ async function main() {
     ];
 
     exitCode = await new Promise((resolve) => {
-      const pwProc = spawn(process.execPath, pwArgs, {
+      pwProc = spawn(process.execPath, pwArgs, {
         cwd: webDir,
         env: {
           ...process.env,
@@ -749,19 +776,16 @@ async function main() {
       });
     });
   } finally {
+    process.removeListener("SIGINT", onSignal);
+    process.removeListener("SIGTERM", onSignal);
+
     try {
       normalizePlaywrightReport(rawReportPath, normalizedReportPath);
     } catch (normErr) {
       console.error("Failed to normalize Playwright report:", normErr);
     }
 
-    killProcessTree(nextProc);
-    killProcessTree(hardhatProc);
-
-    await Promise.allSettled([
-      controlServer?.close?.(),
-      fakeSupabase?.close?.(),
-    ]);
+    await cleanupProcesses();
   }
 
   process.exitCode = exitCode;

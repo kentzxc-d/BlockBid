@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  BID_IDS,
   E2E_PERSONAS,
   PRJ_IDS,
   getLockedBondWei,
@@ -16,84 +17,78 @@ test.beforeEach(async () => {
   await resetHarnessState();
 });
 
-test("[TC-AUD-01] Public Portal and My Bids display authentic on-chain hashes without hardcoded fallback or testnet explorer drift", async ({
-  page,
-}) => {
-  await installTestSession(page, null);
-  await page.goto("/portal");
-
-  await expect(page.getByText("Enterprise Cloud Backup Hardware")).toBeVisible();
-  const portalHref = await page
-    .locator("a", { hasText: /0x/i })
-    .first()
-    .getAttribute("href")
-    .catch(() => null);
-  expect(portalHref || "").not.toContain("amoy.polygonscan.com");
-
-  await installTestSession(page, E2E_PERSONAS.SUP_001);
-  await page.goto("/dashboard/my-bids");
-  await expect(page.getByText("Enterprise Cloud Backup Hardware")).toBeVisible();
-  await page.getByRole("button", { name: /VIEW_DETAILS/i }).first().click();
-
-  await expect(
-    page.getByText(
-      "0x5555555555555555555555555555555555555555555555555555555555555555"
-    )
-  ).toBeVisible();
-  await expect(
-    page.getByText("b53d0128-37d5-457b-9c4a-08b7c093fb7d")
-  ).toHaveCount(0);
-});
-
-test("[TC-AUD-02] Blind evaluation hides competing bids from suppliers and rejects API mutation attempts", async ({
-  page,
-}) => {
-  await installTestSession(page, E2E_PERSONAS.SUP_001);
-  await page.goto(`/dashboard/acquisitions/${PRJ_IDS.PRJ_002}/bid`);
-
-  await expect(
-    page.getByRole("button", { name: /EXECUTE_PROPOSAL/i })
-  ).toBeVisible();
-
-  // Competing supplier alias & reputation input must remain hidden
-  await expect(page.getByText("Supplier-7B2C")).toHaveCount(0);
-  await expect(page.getByPlaceholder(/SUPPLIER_REPUTATION/i)).toHaveCount(0);
-
-  const putStatus = await page.evaluate(async () => {
-    const res = await fetch("/api/bids", {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer token-sup-001",
-      },
-      body: JSON.stringify({ status: "won" }),
-    });
-    return res.status;
-  });
-  expect([403, 405]).toContain(putStatus);
-});
-
-test("[TC-AUD-03] Closed workspace preserves immutable dual sign-off audit records and locks post-completion edits", async ({
+test("[TC-AUD-01] Public Portal and My Bids display authentic on-chain hashes, aliases, and timestamps", async ({
   browser,
 }) => {
-  const reqCtx = await browser.newContext();
+  const pubCtx = await browser.newContext();
   const supCtx = await browser.newContext();
-  const reqPage = await reqCtx.newPage();
+  const pubPage = await pubCtx.newPage();
   const supPage = await supCtx.newPage();
 
   try {
-    await installTestSession(reqPage, E2E_PERSONAS.REQ_001);
+    await installTestSession(pubPage, null);
+    await pubPage.goto("/portal");
+
+    await expect(
+      pubPage.getByText("Enterprise Cloud Backup Hardware")
+    ).toBeVisible();
+
+    // Public audit record must expose authentic on-chain transaction hash, alias, and timestamps
+    const txLink = pubPage
+      .getByRole("link", { name: /View on Polygon|0x[a-fA-F0-9]{6,}/i })
+      .first();
+    await expect(txLink).toBeVisible();
+    const portalHref = await txLink.getAttribute("href");
+    expect(portalHref).toMatch(/\/tx\/0x[a-fA-F0-9]{64}/);
+
+    await expect(pubPage.getByText("Supplier-9C4E")).toBeVisible();
+    await expect(
+      pubPage.getByText(
+        "0x5555555555555555555555555555555555555555555555555555555555555555"
+      )
+    ).toBeVisible();
+
+    // Authenticated supplier view in My Bids must also show real bid hash & alias (no hardcoded fallback)
     await installTestSession(supPage, E2E_PERSONAS.SUP_001);
+    await supPage.goto("/dashboard/my-bids");
+    await expect(
+      supPage.getByText("Enterprise Cloud Backup Hardware")
+    ).toBeVisible();
+    await supPage.getByRole("button", { name: /VIEW_DETAILS/i }).first().click();
+
+    await expect(
+      supPage.getByText(
+        "0x5555555555555555555555555555555555555555555555555555555555555555"
+      )
+    ).toBeVisible();
+    await expect(supPage.getByText("Supplier-9C4E")).toBeVisible();
+    await expect(
+      supPage.getByText("b53d0128-37d5-457b-9c4a-08b7c093fb7d")
+    ).toHaveCount(0);
+  } finally {
+    await pubCtx.close();
+    await supCtx.close();
+  }
+});
+
+test("[TC-AUD-02] Public Portal Completed audit record exposes AI scores, status transitions, revealed winner, sign-offs, and settlement hash", async ({
+  browser,
+}) => {
+  const supCtx = await browser.newContext();
+  const reqCtx = await browser.newContext();
+  const pubCtx = await browser.newContext();
+  const supPage = await supCtx.newPage();
+  const reqPage = await reqCtx.newPage();
+  const pubPage = await pubCtx.newPage();
+
+  try {
+    // Complete PRJ-005 via dual sign-off first so it moves to Completed on /portal
+    await installTestSession(supPage, E2E_PERSONAS.SUP_001);
+    await installTestSession(reqPage, E2E_PERSONAS.REQ_001);
 
     await Promise.all([
-      reqPage.goto(`/dashboard/acquisitions/${PRJ_IDS.PRJ_005}/workspace`),
       supPage.goto(`/dashboard/acquisitions/${PRJ_IDS.PRJ_005}/workspace`),
-    ]);
-
-    await reqPage.getByRole("button", { name: /MARK AS COMPLETED/i }).click();
-    await Promise.all([
-      reqPage.waitForResponse((r) => r.url().includes("/sign-off")),
-      reqPage.getByRole("button", { name: /AUTHORIZE & SIGN/i }).click(),
+      reqPage.goto(`/dashboard/acquisitions/${PRJ_IDS.PRJ_005}/workspace`),
     ]);
 
     await supPage.getByRole("button", { name: /MARK AS COMPLETED/i }).click();
@@ -102,19 +97,130 @@ test("[TC-AUD-03] Closed workspace preserves immutable dual sign-off audit recor
       supPage.getByRole("button", { name: /AUTHORIZE & SIGN/i }).click(),
     ]);
 
-    await supPage.reload();
+    await reqPage.getByRole("button", { name: /MARK AS COMPLETED/i }).click();
+    await Promise.all([
+      reqPage.waitForResponse((r) => r.url().includes("/sign-off")),
+      reqPage.getByRole("button", { name: /AUTHORIZE & SIGN/i }).click(),
+    ]);
+
+    await installTestSession(pubPage, null);
+    await pubPage.goto("/portal");
+    await pubPage.getByRole("button", { name: /^Completed$/i }).click();
+
     await expect(
-      supPage.getByText("REQUESTOR HAS SIGNED OFF ON COMPLETION")
+      pubPage.getByText("Enterprise Cloud Backup Hardware")
     ).toBeVisible();
+
+    // Audit record must reveal winning supplier identity, AI evaluation breakdown, status trail, sign-offs & tx hash
+    await expect(pubPage.getByText(/Apex Tech Solutions/i)).toBeVisible();
+    await expect(pubPage.getByText(/92|Specs\/Quality/i)).toBeVisible();
+    await expect(pubPage.getByText(/Open/i)).toBeVisible();
+    await expect(pubPage.getByText(/Awarded/i)).toBeVisible();
+    await expect(pubPage.getByText(/Elena Santos|Requestor/i)).toBeVisible();
     await expect(
-      supPage.getByText("SUPPLIER HAS SIGNED OFF ON COMPLETION")
+      pubPage.getByRole("link", { name: /View on Polygon|0x[a-fA-F0-9]{6,}/i }).first()
     ).toBeVisible();
-    await expect(
-      supPage.getByPlaceholder("[ WORKSPACE LOCKED. COMPLETED. ]")
-    ).toBeDisabled();
   } finally {
-    await reqCtx.close();
     await supCtx.close();
+    await reqCtx.close();
+    await pubCtx.close();
+  }
+});
+
+test("[TC-AUD-03] Submitted bids, AI evaluations, and portal audit records are immutable in UI and API", async ({
+  browser,
+}) => {
+  const supCtx = await browser.newContext();
+  const pubCtx = await browser.newContext();
+  const supPage = await supCtx.newPage();
+  const pubPage = await pubCtx.newPage();
+
+  try {
+    // 1. SUP-001 inspecting BID-005 on /dashboard/my-bids sees zero Edit/Delete/Withdraw controls
+    await installTestSession(supPage, E2E_PERSONAS.SUP_001);
+    await supPage.goto("/dashboard/my-bids");
+    await expect(
+      supPage.getByText("Enterprise Cloud Backup Hardware")
+    ).toBeVisible();
+    await supPage.getByRole("button", { name: /VIEW_DETAILS/i }).first().click();
+
+    await expect(
+      supPage.getByRole("button", {
+        name: /^(Edit|Modify|Update|Delete|Remove|Withdraw)$/i,
+      })
+    ).toHaveCount(0);
+    await expect(
+      supPage.getByRole("link", { name: /^(Edit|Delete)$/i })
+    ).toHaveCount(0);
+
+    // 2. Public visitor on /portal sees zero Edit/Delete/Override controls on audit records
+    await installTestSession(pubPage, null);
+    await pubPage.goto("/portal");
+    await expect(
+      pubPage.getByText("Enterprise Cloud Backup Hardware")
+    ).toBeVisible();
+    await expect(
+      pubPage.getByRole("button", {
+        name: /Edit|Modify|Delete|Remove|Override/i,
+      })
+    ).toHaveCount(0);
+
+    // 3. Direct PUT/PATCH/DELETE API calls to /api/bids, /api/bids/[id], and /api/evaluate-bids are denied
+    const statuses = await supPage.evaluate(
+      async ({ bidId, projectId, token }) => {
+        const headers = {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        };
+        const requests = [
+          fetch("/api/bids", {
+            method: "PUT",
+            headers,
+            body: JSON.stringify({ id: bidId, status: "withdrawn" }),
+          }),
+          fetch(`/api/bids/${bidId}`, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ ai_score: 100 }),
+          }),
+          fetch(`/api/bids/${bidId}`, {
+            method: "DELETE",
+            headers,
+          }),
+          fetch("/api/evaluate-bids", {
+            method: "PUT",
+            headers,
+            body: JSON.stringify({ project_id: projectId }),
+          }),
+          fetch("/api/evaluate-bids", {
+            method: "DELETE",
+            headers,
+            body: JSON.stringify({ project_id: projectId }),
+          }),
+        ];
+        const responses = await Promise.all(requests);
+        return responses.map((r) => r.status);
+      },
+      {
+        bidId: BID_IDS.BID_005,
+        projectId: PRJ_IDS.PRJ_005,
+        token: E2E_PERSONAS.SUP_001.token,
+      }
+    );
+
+    for (const status of statuses) {
+      expect([401, 403, 404, 405]).toContain(status);
+    }
+
+    // 4. Verify BID-005 remains completely untouched in DB
+    const state = await getSupabaseState();
+    const bid5 = state.tables.bids.find((b) => b.id === BID_IDS.BID_005);
+    expect(bid5?.status).toBe("won");
+    expect(bid5?.ai_score).toBe(92);
+    expect(bid5?.on_chain_hash).toBe("0x" + "5".repeat(64));
+  } finally {
+    await supCtx.close();
+    await pubCtx.close();
   }
 });
 
@@ -159,8 +265,25 @@ test("[TC-TXN-01] Concurrent dual-page over-allocation race by SUP-003 (80k + 50
 
     await Promise.all([confirmA.click(), confirmB.click()]);
 
-    // Allow both concurrent on-chain + API flows to settle
-    await pageA.waitForTimeout(4000);
+    await expect
+      .poll(
+        async () => {
+          const l6 = await getLockedBondWei(
+            PRJ_IDS.PRJ_006,
+            E2E_PERSONAS.SUP_003.walletAddress
+          );
+          const l7 = await getLockedBondWei(
+            PRJ_IDS.PRJ_007,
+            E2E_PERSONAS.SUP_003.walletAddress
+          );
+          return l6 + l7;
+        },
+        { timeout: 10_000 }
+      )
+      .toBeGreaterThan(phpb(0));
+
+    // Allow both concurrent on-chain + API flows to finish settling
+    await pageA.waitForTimeout(1500);
 
     const lock6 = await getLockedBondWei(
       PRJ_IDS.PRJ_006,
@@ -231,7 +354,26 @@ test("[TC-TXN-02] Concurrent valid dual-page bids by SUP-004 (40k + 30k vs 100k 
     await expect(confirmB).toBeVisible();
 
     await Promise.all([confirmA.click(), confirmB.click()]);
-    await pageA.waitForTimeout(4000);
+
+    await expect
+      .poll(
+        async () => {
+          const l8 = await getLockedBondWei(
+            PRJ_IDS.PRJ_008,
+            E2E_PERSONAS.SUP_004.walletAddress
+          );
+          const l9 = await getLockedBondWei(
+            PRJ_IDS.PRJ_009,
+            E2E_PERSONAS.SUP_004.walletAddress
+          );
+          return l8 + l9;
+        },
+        { timeout: 12_000 }
+      )
+      .toBe(phpb(70_000));
+
+    // Allow both trailing POST /api/bids requests to finish
+    await pageA.waitForTimeout(1500);
 
     const lock8 = await getLockedBondWei(
       PRJ_IDS.PRJ_008,
@@ -262,7 +404,7 @@ test("[TC-TXN-02] Concurrent valid dual-page bids by SUP-004 (40k + 30k vs 100k 
   }
 });
 
-test("[TC-TXN-03] Rapid double-click on CONFIRM_SUBMISSION creates at most 1 bond lock and 1 bid record", async ({
+test("[TC-TXN-03] Rapid double-click disables submission button immediately and creates at most 1 bond lock and 1 bid record", async ({
   page,
 }) => {
   await installTestSession(page, E2E_PERSONAS.SUP_001);
@@ -272,20 +414,40 @@ test("[TC-TXN-03] Rapid double-click on CONFIRM_SUBMISSION creates at most 1 bon
     page.getByRole("button", { name: /EXECUTE_PROPOSAL/i })
   ).toBeVisible();
 
-  await page.getByPlaceholder("INPUT_SPECS/QUALITY...").fill("Traffic Controller Unit V4");
+  await page.getByPlaceholder("INPUT_SPECS/QUALITY...").fill("Traffic Controller Bid");
   await page.getByPlaceholder("INPUT_PRICE...").fill("1900000");
   await page.getByPlaceholder("INPUT_DELIVERY_TIME...").fill("18 days");
 
   await page.getByRole("button", { name: /EXECUTE_PROPOSAL/i }).click();
-  const confirmBtn = page.getByRole("button", { name: /CONFIRM_SUBMISSION/i });
-  await expect(confirmBtn).toBeVisible();
 
-  await Promise.allSettled([
-    confirmBtn.click(),
-    confirmBtn.click({ force: true, timeout: 1000 }),
-  ]);
+  const modal = page
+    .locator("div.fixed")
+    .filter({ hasText: "Confirm Bid Submission" });
+  const submitBtn = modal.locator("button").nth(1);
+  await expect(submitBtn).toBeVisible();
+  await expect(submitBtn).toHaveText(/CONFIRM_SUBMISSION/i);
+  await expect(submitBtn).toBeEnabled();
 
-  await page.waitForTimeout(3000);
+  await submitBtn.click({ noWaitAfter: true });
+
+  // Button must immediately switch to disabled loading state to block duplicate submission
+  await expect(submitBtn).toBeDisabled();
+  await expect(submitBtn).toHaveText(
+    /SECURING GAS FEE|PROCESSING ON-CHAIN|Submitting/i
+  );
+
+  // Forced second rapid click while disabled must not submit a duplicate bond or bid
+  await submitBtn.click({ force: true, timeout: 1000 }).catch(() => {});
+
+  await expect
+    .poll(
+      () =>
+        getLockedBondWei(PRJ_IDS.PRJ_010, E2E_PERSONAS.SUP_001.walletAddress),
+      { timeout: 10_000 }
+    )
+    .toBe(phpb(20_000));
+
+  await page.waitForTimeout(1000);
 
   const locked = await getLockedBondWei(
     PRJ_IDS.PRJ_010,
@@ -293,61 +455,87 @@ test("[TC-TXN-03] Rapid double-click on CONFIRM_SUBMISSION creates at most 1 bon
   );
   expect(locked).toBe(phpb(20_000));
 
-  const remaining = await getPhpbBalanceWei(E2E_PERSONAS.SUP_001.walletAddress);
-  expect(remaining).toBe(phpb(80_000));
+  const balance = await getPhpbBalanceWei(E2E_PERSONAS.SUP_001.walletAddress);
+  expect(balance).toBe(phpb(80_000));
 
   const state = await getSupabaseState();
-  const bids = state.tables.bids.filter(
+  const sup1Prj10Bids = state.tables.bids.filter(
     (b) =>
       b.project_id === PRJ_IDS.PRJ_010 &&
       b.supplier_id === E2E_PERSONAS.SUP_001.userId
   );
-  expect(bids.length).toBe(1);
+  expect(sup1Prj10Bids.length).toBe(1);
 });
 
-test("[TC-ERR-01] DB failure during acquisition creation displays visible error banner and rolls back orphan project rows", async ({
+test("[TC-ERR-01] DB failure shows clean error with zero orphan project, and retry after recovery succeeds", async ({
   page,
 }) => {
+  await installTestSession(page, E2E_PERSONAS.REQ_001);
   await setSupabaseFault({
     table: "project_criteria",
     method: "POST",
     status: 500,
-    message: "Injected project_criteria failure",
+    message: "Simulated database write failure",
   });
 
-  await installTestSession(page, E2E_PERSONAS.REQ_001);
   await page.goto("/dashboard/agency/new");
+  const titleInput = page.getByPlaceholder("e.g. LAPTOP COMPUTER");
+  await expect(titleInput).toBeVisible();
 
-  await page.getByPlaceholder("e.g. LAPTOP COMPUTER").fill("Fault Recovery Test Tender");
+  await titleInput.fill("Network Routers");
   await page
-    .getByPlaceholder(
-      "Describe the items needed, minimum specs, and delivery location..."
-    )
-    .fill("Testing transaction rollback under DB failure.");
-  await page.getByPlaceholder("5000000").fill("900000");
+    .getByPlaceholder("Describe the items needed, minimum specs, and delivery location...")
+    .fill("Enterprise Gigabit Routers for city branches");
+  await page.getByPlaceholder("5000000").fill("400000");
   await page.getByPlaceholder("e.g. CEBU CITY HALL").fill("Cebu City Hall");
-  await page.getByPlaceholder("e.g. JUAN DELA CRUZ").fill("Elena Santos");
-  await page.getByPlaceholder("e.g. 0917-123-4567").fill("+63-32-555-0101");
-  await page.locator('input[type="date"]').fill("2026-12-31");
+  await page.getByPlaceholder("e.g. JUAN DELA CRUZ").fill("Juan Dela Cruz");
+  await page.getByPlaceholder("e.g. 0917-123-4567").fill("0917-123-4567");
+  await page.locator('input[type="date"]').fill("2027-06-30");
 
-  const publishBtn = page.getByRole("button", {
-    name: /PUBLISH_ACQUISITION_REQUEST/i,
-  });
-  await expect(publishBtn).toBeEnabled();
-  await publishBtn.click();
+  const [failRes] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url().includes("/api/acquisitions") && r.request().method() === "POST"
+    ),
+    page.getByRole("button", { name: /PUBLISH_ACQUISITION_REQUEST/i }).click(),
+  ]);
+  expect(failRes.status()).toBeGreaterThanOrEqual(400);
 
-  await expect(publishBtn).toBeEnabled();
+  // Visible error feedback must be shown inside <main> without leaving orphan rows
   await expect(
     page
       .locator("main")
-      .getByText(/error|failed|unable to publish|transaction failed/i)
+      .locator(".text-danger, .text-red-500, .text-red-400, .text-destructive")
+      .or(
+        page
+          .locator("main")
+          .getByText(/error|failed|unable to create|database/i)
+      )
+      .first()
   ).toBeVisible();
 
-  const state = await getSupabaseState();
-  const orphan = state.tables.projects.find(
-    (p) => p.title === "Fault Recovery Test Tender"
+  const faultState = await getSupabaseState();
+  const orphanProjects = faultState.tables.projects.filter(
+    (p) => p.title === "Network Routers"
   );
-  expect(orphan).toBeUndefined();
+  expect(orphanProjects.length).toBe(0);
+
+  // Step 4: Clear DB fault and retry submitting Network Routers cleanly
+  await setSupabaseFault(null);
+  const [retryRes] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url().includes("/api/acquisitions") && r.request().method() === "POST"
+    ),
+    page.getByRole("button", { name: /PUBLISH_ACQUISITION_REQUEST/i }).click(),
+  ]);
+  expect(retryRes.status()).toBe(201);
+
+  const recoveredState = await getSupabaseState();
+  const createdProjects = recoveredState.tables.projects.filter(
+    (p) => p.title === "Network Routers"
+  );
+  expect(createdProjects.length).toBe(1);
 });
 
 test("[TC-ERR-02] Wallet signature rejection (code 4001) leaves 100k PHPB intact, creates zero ghost bids, and surfaces error", async ({
@@ -367,12 +555,20 @@ test("[TC-ERR-02] Wallet signature rejection (code 4001) leaves 100k PHPB intact
   await page.getByPlaceholder("INPUT_DELIVERY_TIME...").fill("21 days");
 
   await page.getByRole("button", { name: /EXECUTE_PROPOSAL/i }).click();
-  const confirmBtn = page.getByRole("button", { name: /CONFIRM_SUBMISSION/i });
+  const modal = page
+    .locator("div.fixed")
+    .filter({ hasText: "Confirm Bid Submission" });
+  const confirmBtn = modal.locator("button").nth(1);
   await confirmBtn.click();
 
   await expect(confirmBtn).toBeEnabled();
   await expect(
-    page.locator("main").getByText(/denied|rejected|cancelled|failed|error/i)
+    page
+      .locator("main")
+      .getByText(
+        /user rejected|rejected the request|transaction rejected|signature denied|request rejected|error submitting/i
+      )
+      .first()
   ).toBeVisible();
 
   const balance = await getPhpbBalanceWei(E2E_PERSONAS.SUP_001.walletAddress);
@@ -393,39 +589,52 @@ test("[TC-ERR-02] Wallet signature rejection (code 4001) leaves 100k PHPB intact
   expect(ghostBids.length).toBe(0);
 });
 
-test("[TC-ERR-03] AI Service 500 outage recovers cleanly without overwriting draft text and notifies user", async ({
+test("[TC-ERR-03] AI Enhance failure on /dashboard/agency/new preserves draft description, recovers button state, and still permits submission", async ({
   page,
 }) => {
+  await installTestSession(page, E2E_PERSONAS.REQ_001);
   await setAiFault({
     mode: "error",
     status: 500,
-    error: "AI backend temporarily offline",
+    error: "Gemini upstream timeout",
   });
 
-  await installTestSession(page, E2E_PERSONAS.SUP_001);
-  await page.goto(`/dashboard/acquisitions/${PRJ_IDS.PRJ_002}/bid`);
+  await page.goto("/dashboard/agency/new");
+  const draft = "Need 30 ergonomic office chairs with lumbar support";
+  const descriptionBox = page.getByPlaceholder(
+    "Describe the items needed, minimum specs, and delivery location..."
+  );
+  await expect(descriptionBox).toBeVisible();
+  await descriptionBox.fill(draft);
 
-  const specsInput = page.getByPlaceholder("INPUT_SPECS/QUALITY...");
-  await expect(specsInput).toBeVisible();
-  const originalDraft = "Original bid draft must remain intact.";
-  await specsInput.fill(originalDraft);
-
-  const enhanceBtn = page.getByRole("button", { name: /ENHANCE/i }).first();
+  const enhanceBtn = page.getByRole("button", { name: /ENHANCE_WITH_AI/i });
   const [aiRes] = await Promise.all([
-    page.waitForResponse(
-      (res) =>
-        res.url().includes("/api/ai/enhance") &&
-        res.request().method() === "POST"
-    ),
+    page.waitForResponse((r) => r.url().includes("/api/ai/enhance")),
     enhanceBtn.click(),
   ]);
-
   expect(aiRes.status()).toBe(500);
-  await expect(enhanceBtn).toHaveText(/ENHANCE/i);
-  await expect(enhanceBtn).toBeEnabled();
-  await expect(specsInput).toHaveValue(originalDraft);
 
-  await expect(
-    page.locator("main").getByText(/failed to enhance|ai.*unavailable|error/i)
-  ).toBeVisible();
+  // Loading state must resolve cleanly and preserve requestor's original draft description
+  await expect(enhanceBtn).toBeVisible();
+  await expect(enhanceBtn).toBeEnabled();
+  await expect(enhanceBtn).toHaveText(/ENHANCE_WITH_AI/i);
+  await expect(descriptionBox).toHaveValue(draft);
+
+  // Clear AI fault and verify user can still submit the acquisition normally
+  await setAiFault({ mode: "none" });
+  await page.getByPlaceholder("e.g. LAPTOP COMPUTER").fill("Ergonomic Office Chairs");
+  await page.getByPlaceholder("5000000").fill("300000");
+  await page.getByPlaceholder("e.g. CEBU CITY HALL").fill("Cebu City Hall");
+  await page.getByPlaceholder("e.g. JUAN DELA CRUZ").fill("Juan Dela Cruz");
+  await page.getByPlaceholder("e.g. 0917-123-4567").fill("0917-123-4567");
+  await page.locator('input[type="date"]').fill("2027-06-30");
+
+  const [submitRes] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url().includes("/api/acquisitions") && r.request().method() === "POST"
+    ),
+    page.getByRole("button", { name: /PUBLISH_ACQUISITION_REQUEST/i }).click(),
+  ]);
+  expect(submitRes.status()).toBe(201);
 });

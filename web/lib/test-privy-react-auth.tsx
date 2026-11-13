@@ -177,7 +177,7 @@ export function PrivyProvider({
   }, [syncSession]);
 
   const getAccessToken = useCallback(async () => {
-    return session?.token ?? null;
+    return readWindowSession()?.token ?? session?.token ?? null;
   }, [session]);
 
   const login = useCallback(async () => {
