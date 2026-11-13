@@ -12,11 +12,20 @@ export function createTestSupabaseClient(): SupabaseClient {
   return createClient(url, key);
 }
 
+export interface FakeFault {
+  table?: string;
+  method?: string;
+  status?: number;
+  message?: string;
+  code?: string;
+  once?: boolean;
+}
+
 export interface FakeServerHandle {
   url: string;
   port: number;
   reset: (nextFixtures?: unknown) => void;
-  setFault: (method: string, table: string, fault: { status: number; message?: string; code?: string } | null) => void;
+  setFault: (fault: FakeFault | null) => void;
   getTable: (table: string) => Array<Record<string, unknown>>;
   close: () => Promise<void>;
 }
@@ -39,12 +48,8 @@ export function getTable(table: string): Array<Record<string, unknown>> {
   return getActiveFakeServer().getTable(table);
 }
 
-export function setFault(
-  method: string,
-  table: string,
-  fault: { status: number; message?: string; code?: string } | null,
-): void {
-  getActiveFakeServer().setFault(method, table, fault);
+export function setFault(fault: FakeFault | null): void {
+  getActiveFakeServer().setFault(fault);
 }
 
 export interface JsonRequestOptions {

@@ -6,6 +6,8 @@ import {
   buildJsonRequest,
   CANONICAL_IDS,
   createRouteContext,
+  createTestSupabaseClient,
+  getActiveFakeServer,
   getTable,
   PERSONA_BY_CODE,
   setFault,
@@ -89,13 +91,60 @@ describe("Concurrency & Error Recovery Integration Tests", () => {
   });
 
   it("[TC-ERR-01] Fault on project_criteria insert during acquisition creation returns 500 and rolls back orphan project rows", async () => {
+    const supabase = createTestSupabaseClient();
+    const serverUrl = getActiveFakeServer().url;
+
+    // Verify setFault targets only POST /rest/v1/project_criteria and clears cleanly with setFault(null)
+    const injectedFault = {
+      method: "POST",
+      table: "project_criteria",
+      status: 500,
+      message: "Injected DB failure on project_criteria insert",
+    };
+    setFault(injectedFault);
+
+    try {
+      const armedState = await (await fetch(`${serverUrl}/__control/state`)).json();
+      expect(armedState.fault).toEqual(injectedFault);
+
+      const { error: headProjectsErr } = await supabase
+        .from("projects")
+        .select("id", { count: "exact", head: true });
+      expect(headProjectsErr).toBeNull();
+
+      const { data: probeProject, error: probeProjectErr } = await supabase
+        .from("projects")
+        .insert({
+          requestor_id: PERSONA_BY_CODE["REQ-001"].id,
+          title: "Fault Scope Probe Project",
+          status: "pending_approval",
+        })
+        .select()
+        .single();
+      expect(probeProjectErr).toBeNull();
+      expect(probeProject?.id).toBeTruthy();
+
+      const { error: criteriaErr } = await supabase
+        .from("project_criteria")
+        .insert({
+          project_id: probeProject!.id,
+          name: "Probe Criterion",
+          weight_percentage: 100,
+        });
+      expect(criteriaErr).toBeTruthy();
+      expect(criteriaErr?.message).toContain("Injected DB failure on project_criteria insert");
+    } finally {
+      setFault(null);
+    }
+
+    const clearedState = await (await fetch(`${serverUrl}/__control/state`)).json();
+    expect(clearedState.fault).toBeNull();
+    getActiveFakeServer().reset();
+
     const initialProjectsCount = getTable("projects").length;
     const orphanTitle = "Fault Rollback Acquisition Test";
 
-    setFault("POST", "project_criteria", {
-      status: 500,
-      message: "Injected DB failure on project_criteria insert",
-    });
+    setFault(injectedFault);
 
     try {
       const res = await createAcquisition(
@@ -124,7 +173,7 @@ describe("Concurrency & Error Recovery Integration Tests", () => {
       expect(orphanProjects).toHaveLength(0);
       expect(getTable("projects")).toHaveLength(initialProjectsCount);
     } finally {
-      setFault("POST", "project_criteria", null);
+      setFault(null);
     }
   });
 });
