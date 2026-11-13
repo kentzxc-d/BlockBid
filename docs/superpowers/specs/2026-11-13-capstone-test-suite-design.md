@@ -48,13 +48,18 @@ Verify all 20 capstone test cases (`TC-RBAC-01` through `TC-ERR-03`, mapped to U
   - A Playwright `addInitScript` injects an EIP-1193 `window.ethereum` provider backed by local Hardhat account keys (supporting normal signing and simulated `4001` user-rejection / RPC failure for `TC-ERR-02`).
 - **Structured Output:** `reports/playwright-results.json` at repository root.
 
-### Layer 4: Excel Result Reporter (`scripts/update-test-results.mjs`)
+### Layer 4: Excel Result Reporter & `test-results/` Archive (`scripts/update-test-results.mjs`)
 - Parses all four JSON result files under `<repoRoot>/reports/`, groups assertions by `[TC-...]` tag in test titles.
 - Status rollup rule per test case:
   - `Passed` only if at least one automated check ran for that `TC-*` ID and **all** associated assertions passed.
   - `Failed` if any associated assertion failed (includes concise observed failure/defect cause).
   - `Not Executed` only if zero assertions ran for that ID.
 - Updates Column H (`Actual Result / Status`, rows 2–21) in `BlockBid_Capstone_Test_Cases.xlsx` via `jszip` by appending strings to `xl/sharedStrings.xml` and updating `<c r="H{row}">` references in `xl/worksheets/sheet1.xml`, preserving all original cell styles, borders, widths, and the `User Stories` worksheet untouched.
+- Creates `<repoRoot>/test-results/` and writes a complete archive of the test run there:
+  - `test-results/summary.md` (Pass/Fail table for all 20 test cases, observed outcomes, and root-cause defect notes)
+  - `test-results/results.json` (normalized per-TC rollup)
+  - `test-results/raw/` (copied JSON outputs from Hardhat, Vitest, Jest, and Playwright)
+  - `test-results/BlockBid_Capstone_Test_Cases.xlsx` (copy of the updated workbook)
 
 ---
 
@@ -112,4 +117,4 @@ Exploration revealed potential codebase gaps that the baseline run is expected t
 ## Success Criteria
 1. All 20 test cases (`TC-RBAC-01`..`TC-ERR-03`) are implemented across the four layers with deterministic `[TC-...]` tags.
 2. The full suite executes offline in isolation via documented scripts with zero external API/RPC calls.
-3. `BlockBid_Capstone_Test_Cases.xlsx` is updated accurately with observed `Passed` / `Failed` results and concise evidence for all 20 rows, followed by a clear defect report for user approval prior to any app fixes.
+3. `BlockBid_Capstone_Test_Cases.xlsx` is updated accurately with observed `Passed` / `Failed` results and concise evidence for all 20 rows, and a full results archive (`summary.md`, `results.json`, raw layer reports, and updated `.xlsx` copy) is saved inside `<repoRoot>/test-results/`, followed by a clear defect report for user approval prior to any app fixes.
