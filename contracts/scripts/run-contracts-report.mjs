@@ -99,6 +99,20 @@ try {
       },
     ];
   }
+} catch (unexpectedErr) {
+  console.error('[run-contracts-report] Unexpected execution error:', unexpectedErr.message);
+  hardhatExitCode = 1;
+  if (!results || results.length === 0) {
+    results = [
+      {
+        tcIds: [],
+        title: 'Hardhat Contract Execution Failure',
+        status: 'failed',
+        error: unexpectedErr.message,
+        durationMs: 0,
+      },
+    ];
+  }
 } finally {
   // Clean up temporary preload hook
   try {
@@ -108,18 +122,33 @@ try {
   } catch {
     // Ignore cleanup errors
   }
-}
 
-// ALWAYS write reports/contracts-results.json
-fs.writeFileSync(resultsPath, JSON.stringify(results, null, 2), 'utf8');
-console.log(
-  `[run-contracts-report] Saved ${results.length} test result(s) to ${resultsPath}`
-);
+  // ALWAYS flush reports/contracts-results.json in finally
+  try {
+    if (!Array.isArray(results) || results.length === 0) {
+      results = [
+        {
+          tcIds: [],
+          title: 'Hardhat Contract Execution',
+          status: 'failed',
+          error: 'No test results produced',
+          durationMs: 0,
+        },
+      ];
+    }
+    fs.writeFileSync(resultsPath, JSON.stringify(results, null, 2), 'utf8');
+    console.log(
+      `[run-contracts-report] Saved ${results.length} test result(s) to ${resultsPath}`
+    );
 
-// Summary to stdout
-for (const r of results) {
-  const icon = r.status === 'passed' ? '✔' : '✖';
-  console.log(`  ${icon} [${r.tcIds.join(',')}] ${r.title} (${r.durationMs}ms)`);
+    // Summary to stdout
+    for (const r of results) {
+      const icon = r.status === 'passed' ? '✔' : '✖';
+      console.log(`  ${icon} [${r.tcIds.join(',')}] ${r.title} (${r.durationMs}ms)`);
+    }
+  } catch (writeErr) {
+    console.error('[run-contracts-report] Failed to write results JSON in finally:', writeErr);
+  }
 }
 
 process.exit(hardhatExitCode);
