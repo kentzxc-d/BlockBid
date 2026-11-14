@@ -31,12 +31,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Forbidden: Cannot update another user's profile" }, { status: 403 });
     }
     
+    const profilePayload: Record<string, any> = { id, role };
+    if (entity_type !== undefined) profilePayload.entity_type = entity_type;
+    if (nickname !== undefined) profilePayload.nickname = nickname;
+    if (wallet_address !== undefined) profilePayload.wallet_address = wallet_address;
+    if (avatar_url !== undefined) profilePayload.avatar_url = avatar_url;
+    if (location !== undefined) profilePayload.location = location;
+    if (contact_name !== undefined) profilePayload.contact_name = contact_name;
+    if (contact_number !== undefined) profilePayload.contact_number = contact_number;
+
     // Upsert to handle cases where they might update it later
     const { data, error } = await supabase
       .from('profiles')
-      .upsert([
-        { id, role, entity_type, nickname, wallet_address, avatar_url, location, contact_name, contact_number }
-      ])
+      .upsert([profilePayload])
       .select();
       
     if (error) {

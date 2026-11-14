@@ -41,6 +41,7 @@ export default function OnboardingPage() {
   const [showTerms, setShowTerms] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -60,12 +61,19 @@ export default function OnboardingPage() {
   }, [user, ready, router]);
 
   const getPrivyId = () => user?.id || "";
-  const getWalletOrEmail = () => user?.wallet?.address || user?.email?.address || "";
+  const getWalletOrEmail = () =>
+    user?.wallet?.address ||
+    user?.email?.address ||
+    (user as any)?.google?.email ||
+    (user as any)?.github?.username ||
+    user?.id ||
+    "";
 
   const handleSubmit = async () => {
     if (!supplyCategory || !entityType || !nickname || !user || !acceptedTerms) return;
 
     setIsSubmitting(true);
+    setErrorMessage(null);
     try {
       const token = await getAccessToken();
       const response = await fetch("/api/user/profile", {
@@ -78,7 +86,7 @@ export default function OnboardingPage() {
           id: getPrivyId(),
           role: "supplier",
           entity_type: entityType,
-          nickname,
+          nickname: nickname.trim(),
           wallet_address: getWalletOrEmail(),
         }),
       });
@@ -87,13 +95,14 @@ export default function OnboardingPage() {
         await refreshProfile();
         router.push("/dashboard");
       } else {
-        const error = await response.json();
-        console.log(`Failed to save profile: ${error.error}`);
+        const error = await response.json().catch(() => ({}));
+        console.error("Failed to save profile:", error);
+        setErrorMessage(error?.error || "Failed to save profile. Please try again.");
         setIsSubmitting(false);
       }
-    } catch (error) {
-      console.error(error);
-      console.log("Network error occurred.");
+    } catch (error: any) {
+      console.error("Network error saving profile:", error);
+      setErrorMessage(error?.message || "Network error occurred. Please check your connection.");
       setIsSubmitting(false);
     }
   };
@@ -322,6 +331,19 @@ export default function OnboardingPage() {
             </div>
 
             <div className="mt-12 flex flex-col gap-3 border-t border-border pt-8">
+              {errorMessage && (
+                <div className="p-4 bg-red-500/10 border border-red-500/40 text-red-400 font-mono text-xs flex items-center justify-between animate-in fade-in duration-200">
+                  <span className="break-all">{errorMessage}</span>
+                  <button 
+                    type="button" 
+                    onClick={() => setErrorMessage(null)} 
+                    className="text-red-400 hover:text-white font-bold ml-3 text-sm"
+                    aria-label="Dismiss error"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
               {(!nickname || !acceptedTerms) && (
                 <p className="font-mono text-[11px] text-text-muted tracking-wider uppercase animate-pulse text-right">
                   {!nickname ? "← Enter a display name" : "← Accept the terms to proceed"}
