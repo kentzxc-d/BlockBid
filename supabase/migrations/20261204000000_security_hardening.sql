@@ -70,6 +70,7 @@ USING (user_id = auth.uid()::text);
 -- 4. Tighten permissive policies from 20260731_price_benchmark.sql
 DROP POLICY IF EXISTS "Enable insert access for all on benchmark_items" ON benchmark_items;
 DROP POLICY IF EXISTS "Enable update access for all on benchmark_items" ON benchmark_items;
+DROP POLICY IF EXISTS "Enable read access for all on price_proposals" ON price_proposals;
 DROP POLICY IF EXISTS "Enable insert access for all on price_proposals" ON price_proposals;
 DROP POLICY IF EXISTS "Enable update access for all on price_proposals" ON price_proposals;
 
@@ -96,6 +97,17 @@ WITH CHECK (
   EXISTS (
     SELECT 1 FROM profiles
     WHERE id = auth.uid()::text AND role = 'admin'
+  )
+);
+
+DROP POLICY IF EXISTS "Owners and admins can read price_proposals" ON price_proposals;
+CREATE POLICY "Owners and admins can read price_proposals"
+ON price_proposals FOR SELECT
+USING (
+  supplier_id = auth.uid()::text
+  OR EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = auth.uid()::text AND role IN ('admin', 'ict_head')
   )
 );
 

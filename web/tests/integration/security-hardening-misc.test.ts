@@ -167,6 +167,19 @@ describe("Security Hardening: Benchmark Guardrails, Draft PII, Audit Logs, File 
     const benchAfterNormal = getTable("benchmark_items").find((b) => b.id === benchItem.id);
     expect(benchAfterNormal?.platform_average).toBe(22000);
 
+    // 8b. Re-approving an already-reviewed proposal -> 409 without altering platform_average
+    const duplicatePut = await putBenchmarkProposal(
+      buildJsonRequest("/api/benchmark/proposals", {
+        method: "PUT",
+        token: "token-admin-001",
+        body: { id: normalProp.id, status: "approved" },
+      }),
+    );
+    expect(duplicatePut.status).toBe(409);
+    expect(await duplicatePut.json()).toEqual({ error: "Proposal has already been reviewed" });
+    const benchAfterDuplicate = getTable("benchmark_items").find((b) => b.id === benchItem.id);
+    expect(benchAfterDuplicate?.platform_average).toBe(22000);
+
     // 9. PUT approving outlier WITH override_outlier: true succeeds and computes running average ((22000 + 250000) / 2 = 136000)
     const overridePut = await putBenchmarkProposal(
       buildJsonRequest("/api/benchmark/proposals", {
@@ -378,6 +391,38 @@ describe("Security Hardening: Benchmark Guardrails, Draft PII, Audit Logs, File 
       target_type: "project",
       target_id: CANONICAL_IDS["PRJ-002"],
       metadata: { supplier_id: PERSONA_BY_CODE["SUP-002"].id, tx_hash: null },
+    });
+  });
+
+  it("allows an admin to set a user's role to 'banned' via PATCH /api/admin/users and records an audit log", async () => {
+    const banRes = await patchAdminUsers(
+      buildJsonRequest("/api/admin/users", {
+        method: "PATCH",
+        token: "token-admin-001",
+        body: {
+          admin_id: PERSONA_BY_CODE["ADMIN-001"].id,
+          target_user_id: PERSONA_BY_CODE["SUP-003"].id,
+          new_role: "banned",
+        },
+      }),
+    );
+    expect(banRes.status).toBe(200);
+    const banJson = await banRes.json();
+    expect(banJson.success).toBe(true);
+    expect(banJson.user.role).toBe("banned");
+
+    const sup3 = getTable("profiles").find((p) => p.id === PERSONA_BY_CODE["SUP-003"].id);
+    expect(sup3?.role).toBe("banned");
+
+    const banLog = getTable("audit_logs").find(
+      (l) => l.action === "admin_role_change" && l.target_id === PERSONA_BY_CODE["SUP-003"].id,
+    );
+    expect(banLog).toMatchObject({
+      actor_id: PERSONA_BY_CODE["ADMIN-001"].id,
+      action: "admin_role_change",
+      target_type: "profile",
+      target_id: PERSONA_BY_CODE["SUP-003"].id,
+      metadata: { new_role: "banned" },
     });
   });
 

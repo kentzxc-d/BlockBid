@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { createWalletClient, http, publicActions } from "viem";
+import { createWalletClient, http, parseEventLogs, publicActions } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { BlockBidABI } from "@/lib/abi";
 import { recordAuditLog } from "@/lib/audit-log";
@@ -125,7 +125,11 @@ export async function POST(
     const hasValidAdminKey = Boolean(rawAdminKey && /^(0x)?[a-fA-F0-9]{64}$/.test(rawAdminKey));
     let awardTxHash: string | null = null;
 
-    if (hasValidAdminKey && contractAddress) {
+    if (hasValidAdminKey) {
+      if (!contractAddress) {
+        console.error("Award Error: NEXT_PUBLIC_CONTRACT_ADDRESS is not configured");
+        return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
+      }
       try {
         const account = privateKeyToAccount(`0x${rawAdminKey!.replace(/^0x/, '')}`);
         const client = createWalletClient({
@@ -140,7 +144,52 @@ export async function POST(
 
         if (realSupplierAddress) {
           console.log(`Executing finalizeAward for project ${projectId} on-chain...`);
-          const bidHash = winningBid?.on_chain_hash || ("0x" + "0".repeat(64));
+          let bidHash = winningBid?.on_chain_hash || ("0x" + "0".repeat(64));
+
+          if (winningBid?.on_chain_hash && /^0x[a-fA-F0-9]{64}$/.test(winningBid.on_chain_hash)) {
+            let resolvedFromReceipt: string | null = null;
+            try {
+              const commitReceipt = await client.getTransactionReceipt({
+                hash: winningBid.on_chain_hash as `0x${string}`,
+              });
+              if (commitReceipt?.logs) {
+                const parsedLogs = parseEventLogs({
+                  abi: BlockBidABI,
+                  eventName: "BidCommitted",
+                  logs: commitReceipt.logs,
+                });
+                const matchedLog = parsedLogs.find(
+                  (log) =>
+                    log.address?.toLowerCase() === contractAddress.toLowerCase() &&
+                    log.args?.acquisitionId === projectId &&
+                    log.args?.supplier?.toLowerCase() === realSupplierAddress.toLowerCase(),
+                );
+                if (matchedLog?.args?.bidHash) {
+                  resolvedFromReceipt = matchedLog.args.bidHash;
+                }
+              }
+            } catch {
+              // Receipt lookup returns no tx when on_chain_hash is already the raw bidHash (e.g., seeded fixtures)
+            }
+
+            if (resolvedFromReceipt) {
+              bidHash = resolvedFromReceipt;
+            } else {
+              try {
+                const onChainBidHash = await client.readContract({
+                  address: contractAddress,
+                  abi: BlockBidABI,
+                  functionName: "acquisitionBids",
+                  args: [projectId, realSupplierAddress as `0x${string}`],
+                });
+                if (typeof onChainBidHash === "string" && onChainBidHash.length > 0) {
+                  bidHash = onChainBidHash;
+                }
+              } catch {
+                // Fall back to winningBid.on_chain_hash
+              }
+            }
+          }
 
           const hash = await client.writeContract({
             address: contractAddress,

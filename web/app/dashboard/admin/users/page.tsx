@@ -48,11 +48,15 @@ export default function AdminUsersManagement() {
       const token = await getAccessToken();
       const res = await fetch("/api/admin/users", {
         method: "PATCH",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ user_id: targetUserId, action: newRole })
+        body: JSON.stringify({
+          admin_id: user.id,
+          target_user_id: targetUserId,
+          new_role: newRole
+        })
       });
       const data = await res.json();
       if (data.success) {

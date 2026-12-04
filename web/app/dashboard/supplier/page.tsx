@@ -97,9 +97,13 @@ export default function UserDashboard() {
   const handleSaveLocation = async (newLocation: string) => {
     setLocation(newLocation);
     if (user) {
+      const token = await getAccessToken();
       await fetch('/api/user/profile', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ id: user.id, location: newLocation })
       });
       await refreshProfile();

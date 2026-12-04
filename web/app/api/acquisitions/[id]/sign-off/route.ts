@@ -227,12 +227,12 @@ export async function POST(
             }
           }
 
-          // Notify supplier they can claim their refund
+          // Notify supplier that delivery was accepted and their escrow bid bond is released
           const { error: notifErr } = await supabase.from('notifications').insert({
             profile_id: project.awarded_supplier_id,
             type: 'delivery_accepted',
             title: '[ DELIVERY_ACCEPTED ]',
-            message: `The requestor has signed off on "${project.title || 'the project'}". You can now claim your escrow refund.`,
+            message: `Delivery confirmed for "${project.title || 'the project'}". Your escrow bid bond has been automatically released on-chain.`,
             link: `/dashboard/acquisitions/${projectId}/workspace`
           });
           if (notifErr) {

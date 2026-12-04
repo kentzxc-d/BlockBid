@@ -72,10 +72,11 @@ router.post('/', async (req, res) => {
       return res.json({ evaluations: [] });
     }
 
-    const targetBidIds = bids.map((b) => b && (b.bidId ?? b.id)).filter(Boolean);
-    if (targetBidIds.length !== bids.length) {
-      return res.status(400).json({ error: "Invalid data: missing bid ID" });
+    const rawBidIds = bids.map((b) => (b ? (b.bidId ?? b.id) : null));
+    if (rawBidIds.some((id) => typeof id !== 'string' || id.trim().length === 0)) {
+      return res.status(400).json({ error: "Invalid data: missing or invalid bid ID" });
     }
+    const targetBidIds = rawBidIds.map((id) => id.trim());
 
     const uniqueTargetBidIds = Array.from(new Set(targetBidIds));
     const authorizedBidIdSet = new Set(uniqueTargetBidIds);
@@ -85,7 +86,12 @@ router.post('/', async (req, res) => {
       .select('id, project_id')
       .in('id', uniqueTargetBidIds);
 
-    if (targetBidsErr || !targetBids || targetBids.length !== uniqueTargetBidIds.length) {
+    if (
+      targetBidsErr ||
+      !targetBids ||
+      targetBids.length !== uniqueTargetBidIds.length ||
+      targetBids.some((b) => !b.project_id)
+    ) {
       return res.status(403).json({ error: "Forbidden: Invalid bid scope" });
     }
 
@@ -147,6 +153,10 @@ SECURITY & EVALUATION RULES:
         criteriaWeightMap.set(key, clampedWeight);
       }
     }
+    const totalCriteriaWeight = Math.min(
+      100,
+      criteria.reduce((sum, c) => sum + Math.max(0, Math.min(Number(c?.weight) || 0, 100)), 0)
+    );
 
     const seenBidIds = new Set();
     const sanitizedEvaluations = (object?.evaluations || [])
@@ -158,12 +168,29 @@ SECURITY & EVALUATION RULES:
         return true;
       })
       .map((ev) => {
-        const sanitizedScores = (ev.scores || []).map((score) => {
+        const seenCriteria = new Set();
+        const dedupedScores = (ev.scores || []).filter((score) => {
+          const normName = String(score?.criterionName || '').trim().toLowerCase();
+          if (!normName || seenCriteria.has(normName)) {
+            return false;
+          }
+          seenCriteria.add(normName);
+          return true;
+        });
+
+        const hasMatchedCriterion = dedupedScores.some((score) =>
+          criteriaWeightMap.has(String(score?.criterionName || '').trim().toLowerCase())
+        );
+
+        const eligibleScores = hasMatchedCriterion
+          ? dedupedScores.filter((score) =>
+              criteriaWeightMap.has(String(score?.criterionName || '').trim().toLowerCase())
+            )
+          : dedupedScores.slice(0, 1);
+
+        const sanitizedScores = eligibleScores.map((score) => {
           const matchedWeight = criteriaWeightMap.get(String(score?.criterionName || '').trim().toLowerCase());
-          const rawFallbackWeight = Number.isFinite(score?.maxWeight) ? score.maxWeight : 0;
-          const safeMaxWeight = matchedWeight !== undefined
-            ? matchedWeight
-            : Math.max(0, Math.min(rawFallbackWeight, 100));
+          const safeMaxWeight = matchedWeight !== undefined ? matchedWeight : totalCriteriaWeight;
           const rawAchieved = Number.isFinite(score?.scoreAchieved) ? score.scoreAchieved : 0;
           const safeScoreAchieved = Math.max(0, Math.min(rawAchieved, safeMaxWeight));
           return {
@@ -175,6 +202,7 @@ SECURITY & EVALUATION RULES:
         });
         const totalScore = Math.min(
           100,
+          totalCriteriaWeight,
           sanitizedScores.reduce((sum, s) => sum + s.scoreAchieved, 0)
         );
         return {

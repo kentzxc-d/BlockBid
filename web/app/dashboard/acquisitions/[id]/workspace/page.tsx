@@ -143,6 +143,9 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
   };
 
   const executeClaimRefund = async () => {
+    if (project?.status !== 'awarded') {
+      return;
+    }
     if (!wallets.length) {
       alert("No wallet connected!");
       return;
@@ -262,12 +265,24 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
           </div>
 
           {project.status === 'awarded' && !isProjectClosed && (
-            <button
-              onClick={() => setShowSignOffModal(true)}
-              className="flex items-center justify-center px-6 py-3 rounded-md font-mono text-xs font-bold tracking-widest uppercase transition-all duration-200 shrink-0 bg-primary text-white hover:bg-primary-light hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/40"
-            >
-              {haveISigned ? 'VIEW SIGNATURES' : 'MARK AS COMPLETED'}
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowSignOffModal(true)}
+                className="flex items-center justify-center px-6 py-3 rounded-md font-mono text-xs font-bold tracking-widest uppercase transition-all duration-200 shrink-0 bg-primary text-white hover:bg-primary-light hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/40"
+              >
+                {haveISigned ? 'VIEW SIGNATURES' : 'MARK AS COMPLETED'}
+              </button>
+              {amISupplier && (
+                <button
+                  onClick={executeClaimRefund}
+                  disabled={claimingRefund || refundClaimed}
+                  title="120-day NTP-delay safety valve if delivery has not been confirmed"
+                  className="flex items-center justify-center px-5 py-3 rounded-md font-mono text-xs font-bold tracking-widest uppercase transition-all duration-200 shrink-0 border border-border bg-surface text-text-main hover:border-primary disabled:opacity-50"
+                >
+                  {refundClaimed ? "REFUND CLAIMED" : (claimingRefund ? (isRequestingGas ? "SECURING GAS..." : "CLAIMING...") : "CLAIM REFUND")}
+                </button>
+              )}
+            </div>
           )}
           {isProjectClosed && (
             <div className="flex items-center gap-3">
@@ -275,13 +290,9 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
                 PROJECT COMPLETED
               </div>
               {amISupplier && (
-                <button
-                  onClick={executeClaimRefund}
-                  disabled={claimingRefund || refundClaimed}
-                  className="flex items-center justify-center px-6 py-2.5 rounded-md font-mono text-xs font-bold tracking-widest uppercase transition-all duration-200 shrink-0 bg-green-500 text-white hover:bg-green-600 shadow-md shadow-green-500/20 disabled:opacity-50"
-                >
-                  {refundClaimed ? "REFUND CLAIMED" : (claimingRefund ? (isRequestingGas ? "SECURING GAS..." : "CLAIMING...") : "CLAIM REFUND")}
-                </button>
+                <div className="flex items-center justify-center px-5 py-2.5 rounded-none border border-green-500/30 bg-green-500/10 text-green-600 font-mono text-xs font-bold tracking-widest uppercase shrink-0">
+                  BOND RELEASED
+                </div>
               )}
             </div>
           )}

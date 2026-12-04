@@ -274,4 +274,64 @@ describe('Security: Express Server & AI Bid Evaluation Hardening', () => {
     expect(errRes.body.error).toBe('Failed to evaluate bids.');
     expect(JSON.stringify(errRes.body)).not.toContain('INTERNAL_DB_SECRET_LEAK_XYZ');
   });
+
+  it('deduplicates criteria, strips fabricated criteria, caps totalScore at totalCriteriaWeight, and rejects non-string bid IDs', async () => {
+    const badIdRes = await request(app)
+      .post('/api/evaluate-bids')
+      .set('Authorization', 'Bearer token-req-001')
+      .send({
+        criteria: [{ name: 'Price', weight: 40 }],
+        bids: [{ id: 12345, amount: 2420000 }],
+        procurementDetails: { title: 'Server', description: 'Servers', budget: 2500000 },
+      });
+
+    expect(badIdRes.statusCode).toBe(400);
+
+    mockGenerateObject.mockResolvedValueOnce({
+      object: {
+        evaluations: [
+          {
+            bidId: BID_002,
+            scores: [
+              {
+                criterionName: 'Price',
+                scoreAchieved: 40,
+                maxWeight: 40,
+                reasoning: 'First Price score.',
+              },
+              {
+                criterionName: 'PRICE',
+                scoreAchieved: 40,
+                maxWeight: 40,
+                reasoning: 'Duplicate Price score.',
+              },
+              {
+                criterionName: 'Bonus',
+                scoreAchieved: 100,
+                maxWeight: 100,
+                reasoning: 'Fabricated Bonus criterion.',
+              },
+            ],
+            totalScore: 180,
+            aiSummary: 'Injected summary.',
+          },
+        ],
+      },
+    });
+
+    const res = await request(app)
+      .post('/api/evaluate-bids')
+      .set('Authorization', 'Bearer token-req-001')
+      .send({
+        criteria: [{ name: 'Price', weight: 40 }],
+        bids: [{ id: BID_002, amount: 2420000 }],
+        procurementDetails: { title: 'Server', description: 'Servers', budget: 2500000 },
+      });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.evaluations).toHaveLength(1);
+    expect(res.body.evaluations[0].scores).toHaveLength(1);
+    expect(res.body.evaluations[0].scores[0].criterionName).toBe('Price');
+    expect(res.body.evaluations[0].totalScore).toBe(40);
+  });
 });

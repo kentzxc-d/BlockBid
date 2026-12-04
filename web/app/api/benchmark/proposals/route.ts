@@ -204,6 +204,10 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
     }
 
+    if (existingProposal.status !== "pending") {
+      return NextResponse.json({ error: "Proposal has already been reviewed" }, { status: 409 });
+    }
+
     let existingItem: { id: string; platform_average: number | null; base_srp: number | null } | null = null;
     let nextPlatformAverage = Number(existingProposal.proposed_price);
 
@@ -245,17 +249,23 @@ export async function PUT(request: Request) {
       }
     }
 
-    // Update proposal status
-    const { data: proposal, error: updateError } = await supabase
+    // Update proposal status atomically only while still pending
+    const { data: updatedProposals, error: updateError } = await supabase
       .from("price_proposals")
       .update({ status })
       .eq("id", id)
-      .select()
-      .single();
+      .eq("status", "pending")
+      .select();
 
     if (updateError) {
       throw updateError;
     }
+
+    if (!updatedProposals || updatedProposals.length === 0) {
+      return NextResponse.json({ error: "Proposal has already been reviewed" }, { status: 409 });
+    }
+
+    const proposal = updatedProposals[0];
 
     // If approved, update existing benchmark item or insert new one
     if (status === "approved") {

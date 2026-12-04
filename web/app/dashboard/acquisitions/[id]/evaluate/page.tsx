@@ -75,7 +75,10 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
         }
 
         // 1. Fetch Project and Criteria
-        const projRes = await fetch(`/api/acquisitions/${params.id}`);
+        const token = await getAccessToken();
+        const projRes = await fetch(`/api/acquisitions/${params.id}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
         if (!projRes.ok) throw new Error("Failed to fetch project details");
         const projData = await projRes.json();
         setProject(projData.project);
@@ -89,7 +92,6 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
         }
 
         // 2. Fetch Bids (authenticated)
-        const token = await getAccessToken();
         const bidsRes = await fetch(`/api/acquisitions/${params.id}/bids`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {}
         });

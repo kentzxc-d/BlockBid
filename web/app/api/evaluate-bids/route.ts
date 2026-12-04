@@ -98,7 +98,12 @@ export async function POST(req: Request) {
       .select('id, project_id')
       .in('id', uniqueTargetBidIds);
 
-    if (targetBidsErr || !targetBids || targetBids.length !== uniqueTargetBidIds.length) {
+    if (
+      targetBidsErr ||
+      !targetBids ||
+      targetBids.length !== uniqueTargetBidIds.length ||
+      targetBids.some((b: any) => !b.project_id)
+    ) {
       return NextResponse.json({ error: "Forbidden: Invalid bid scope" }, { status: 403 });
     }
 
@@ -127,6 +132,10 @@ export async function POST(req: Request) {
         criteriaWeightMap.set(nameKey, clampedWeight);
       }
     }
+    const totalCriteriaWeight = Math.min(
+      100,
+      criteria.reduce((sum, c) => sum + Math.max(0, Math.min(Number(c.weight) || 0, 100)), 0)
+    );
 
     const systemPrompt = `You are an AI Procurement Assistant. Evaluate the following supplier bids strictly against the project criteria.
 
@@ -188,12 +197,29 @@ aiSummary should be a professional, 2-3 sentence justification of the total scor
         return true;
       })
       .map((ev) => {
-        const sanitizedScores = ev.scores.map((score) => {
+        const seenCriteria = new Set<string>();
+        const dedupedScores = ev.scores.filter((score) => {
+          const normName = String(score.criterionName || '').trim().toLowerCase();
+          if (!normName || seenCriteria.has(normName)) {
+            return false;
+          }
+          seenCriteria.add(normName);
+          return true;
+        });
+
+        const hasMatchedCriterion = dedupedScores.some((score) =>
+          criteriaWeightMap.has(String(score.criterionName || '').trim().toLowerCase())
+        );
+
+        const eligibleScores = hasMatchedCriterion
+          ? dedupedScores.filter((score) =>
+              criteriaWeightMap.has(String(score.criterionName || '').trim().toLowerCase())
+            )
+          : dedupedScores.slice(0, 1);
+
+        const sanitizedScores = eligibleScores.map((score) => {
           const matchedWeight = criteriaWeightMap.get(String(score.criterionName || '').trim().toLowerCase());
-          const rawFallbackWeight = Number.isFinite(score.maxWeight) ? score.maxWeight : 0;
-          const safeMaxWeight = matchedWeight !== undefined
-            ? matchedWeight
-            : Math.max(0, Math.min(rawFallbackWeight, 100));
+          const safeMaxWeight = matchedWeight !== undefined ? matchedWeight : totalCriteriaWeight;
           const rawAchieved = Number.isFinite(score.scoreAchieved) ? score.scoreAchieved : 0;
           const safeScoreAchieved = Math.max(0, Math.min(rawAchieved, safeMaxWeight));
           return {
@@ -205,6 +231,7 @@ aiSummary should be a professional, 2-3 sentence justification of the total scor
         });
         const totalScore = Math.min(
           100,
+          totalCriteriaWeight,
           sanitizedScores.reduce((sum, s) => sum + s.scoreAchieved, 0)
         );
         return {

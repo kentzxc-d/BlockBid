@@ -24,6 +24,7 @@ const {
   mockGetGasPrice,
   mockGetBalance,
   mockGetTransactionReceipt,
+  mockReadContract,
 } = vi.hoisted(() => ({
   mockSendTransaction: vi.fn(),
   mockWriteContract: vi.fn(),
@@ -31,6 +32,7 @@ const {
   mockGetGasPrice: vi.fn(),
   mockGetBalance: vi.fn(),
   mockGetTransactionReceipt: vi.fn(),
+  mockReadContract: vi.fn(),
 }));
 
 vi.mock("viem", async (importOriginal) => {
@@ -44,6 +46,8 @@ vi.mock("viem", async (importOriginal) => {
         waitForTransactionReceipt: mockWaitForTransactionReceipt,
         getGasPrice: mockGetGasPrice,
         getBalance: mockGetBalance,
+        getTransactionReceipt: mockGetTransactionReceipt,
+        readContract: mockReadContract,
       })),
     })),
     createPublicClient: vi.fn(() => ({
@@ -120,6 +124,7 @@ describe("Security: Bidding Integrity, Blind Confidentiality, Deadlines & Gas-Sp
     mockGetGasPrice.mockReset();
     mockGetBalance.mockReset();
     mockGetTransactionReceipt.mockReset();
+    mockReadContract.mockReset();
   });
 
   afterEach(() => {
@@ -500,6 +505,121 @@ describe("Security: Bidding Integrity, Blind Confidentiality, Deadlines & Gas-Sp
         createRouteContext(CANONICAL_IDS["PRJ-002"]),
       );
       expect(bannedRes.status).toBe(403);
+    });
+
+    it("fails closed with 502 on POST /api/acquisitions/[id]/award when ADMIN_PRIVATE_KEY is set and NEXT_PUBLIC_CONTRACT_ADDRESS is missing", async () => {
+      process.env.ADMIN_PRIVATE_KEY = TEST_ADMIN_KEY;
+      process.env.NEXT_PUBLIC_CONTRACT_ADDRESS = "";
+
+      const res = await awardProject(
+        buildJsonRequest(`/api/acquisitions/${CANONICAL_IDS["PRJ-002"]}/award`, {
+          method: "POST",
+          token: "token-req-001",
+          body: {
+            bid_id: CANONICAL_IDS["BID-002"],
+            project_title: "Municipal Server Procurement",
+          },
+        }),
+        createRouteContext(CANONICAL_IDS["PRJ-002"]),
+      );
+
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({ error: "Blockchain transaction failed" });
+      expect(mockWriteContract).not.toHaveBeenCalled();
+
+      const prj2 = getTable("projects").find((p) => p.id === CANONICAL_IDS["PRJ-002"]);
+      expect(prj2?.status).toBe("open");
+    });
+
+    it("resolves committed bidHash from BidCommitted receipt log (or acquisitionBids fallback) when calling finalizeAward", async () => {
+      process.env.ADMIN_PRIVATE_KEY = TEST_ADMIN_KEY;
+      process.env.NEXT_PUBLIC_CONTRACT_ADDRESS = TEST_CONTRACT_ADDRESS;
+
+      const committedBidHash = `0x${"8".repeat(64)}`;
+      const awardTxHash = `0x${"a".repeat(64)}`;
+
+      mockGetTransactionReceipt.mockResolvedValueOnce({
+        status: "success",
+        to: TEST_CONTRACT_ADDRESS,
+        logs: [
+          buildBidCommittedLog({
+            contractAddress: TEST_CONTRACT_ADDRESS,
+            acquisitionId: CANONICAL_IDS["PRJ-002"],
+            supplierWallet: PERSONA_BY_CODE["SUP-002"].wallet_address,
+            bidHash: committedBidHash,
+          }),
+        ],
+      });
+      mockWriteContract.mockResolvedValueOnce(awardTxHash);
+      mockWaitForTransactionReceipt.mockResolvedValueOnce({ status: "success" });
+
+      const res = await awardProject(
+        buildJsonRequest(`/api/acquisitions/${CANONICAL_IDS["PRJ-002"]}/award`, {
+          method: "POST",
+          token: "token-req-001",
+          body: {
+            bid_id: CANONICAL_IDS["BID-002"],
+            project_title: "Municipal Server Procurement",
+          },
+        }),
+        createRouteContext(CANONICAL_IDS["PRJ-002"]),
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockWriteContract).toHaveBeenCalledWith(
+        expect.objectContaining({
+          functionName: "finalizeAward",
+          args: [
+            CANONICAL_IDS["PRJ-002"],
+            PERSONA_BY_CODE["SUP-002"].wallet_address,
+            committedBidHash,
+          ],
+        }),
+      );
+
+      // Reset PRJ-002 back to open and test readContract("acquisitionBids") fallback when receipt lookup throws
+      const supabase = createTestSupabaseClient();
+      await supabase
+        .from("projects")
+        .update({ status: "open", awarded_supplier_id: null, awarded_at: null })
+        .eq("id", CANONICAL_IDS["PRJ-002"]);
+
+      const fallbackBidHash = `0x${"7".repeat(64)}`;
+      mockGetTransactionReceipt.mockRejectedValueOnce(new Error("TransactionReceiptNotFoundError"));
+      mockReadContract.mockResolvedValueOnce(fallbackBidHash);
+      mockWriteContract.mockResolvedValueOnce(`0x${"b".repeat(64)}`);
+      mockWaitForTransactionReceipt.mockResolvedValueOnce({ status: "success" });
+
+      const fallbackRes = await awardProject(
+        buildJsonRequest(`/api/acquisitions/${CANONICAL_IDS["PRJ-002"]}/award`, {
+          method: "POST",
+          token: "token-req-001",
+          body: {
+            bid_id: CANONICAL_IDS["BID-002"],
+            project_title: "Municipal Server Procurement",
+          },
+        }),
+        createRouteContext(CANONICAL_IDS["PRJ-002"]),
+      );
+
+      expect(fallbackRes.status).toBe(200);
+      expect(mockReadContract).toHaveBeenCalledWith(
+        expect.objectContaining({
+          address: TEST_CONTRACT_ADDRESS,
+          functionName: "acquisitionBids",
+          args: [CANONICAL_IDS["PRJ-002"], PERSONA_BY_CODE["SUP-002"].wallet_address],
+        }),
+      );
+      expect(mockWriteContract).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          functionName: "finalizeAward",
+          args: [
+            CANONICAL_IDS["PRJ-002"],
+            PERSONA_BY_CODE["SUP-002"].wallet_address,
+            fallbackBidHash,
+          ],
+        }),
+      );
     });
   });
 

@@ -25,7 +25,8 @@ async function verifyLinkedWallet(
   userId: string,
   walletAddress: string | null | undefined,
 ): Promise<NextResponse | null> {
-  if (!walletAddress || !/^0x/i.test(walletAddress)) {
+  const trimmed = typeof walletAddress === "string" ? walletAddress.trim() : "";
+  if (!trimmed || !/^0x/i.test(trimmed)) {
     return null;
   }
 
@@ -33,17 +34,16 @@ async function verifyLinkedWallet(
   const linkedWallets = (privyUser?.linkedAccounts ?? []).filter(
     (acc: any) => acc.type === "wallet" && typeof acc.address === "string",
   );
-  if (linkedWallets.length > 0) {
-    const normalizedTarget = walletAddress.toLowerCase();
-    const matchesLinked = linkedWallets.some(
-      (acc: any) => acc.address.toLowerCase() === normalizedTarget,
+  const normalizedTarget = trimmed.toLowerCase();
+  const matchesLinked =
+    linkedWallets.length > 0 &&
+    linkedWallets.some((acc: any) => acc.address.trim().toLowerCase() === normalizedTarget);
+
+  if (!matchesLinked) {
+    return NextResponse.json(
+      { error: "Forbidden: Wallet address is not linked to your account" },
+      { status: 403 },
     );
-    if (!matchesLinked) {
-      return NextResponse.json(
-        { error: "Forbidden: Wallet address is not linked to your account" },
-        { status: 403 },
-      );
-    }
   }
 
   return null;
@@ -207,14 +207,14 @@ export async function GET(req: Request) {
     const profileResponse = canViewFullProfile
       ? data
       : {
-          id: data.id,
-          nickname: data.nickname ?? null,
-          entity_type: data.entity_type ?? null,
-          location: data.location ?? null,
-          verification_status: data.verification_status ?? null,
-          reputation_score: data.reputation_score ?? null,
-          avatar_url: data.avatar_url ?? null,
-        };
+        id: data.id,
+        nickname: data.nickname ?? null,
+        entity_type: data.entity_type ?? null,
+        location: data.location ?? null,
+        verification_status: data.verification_status ?? null,
+        reputation_score: data.reputation_score ?? null,
+        avatar_url: data.avatar_url ?? null,
+      };
 
     return NextResponse.json(
       { profile: profileResponse },

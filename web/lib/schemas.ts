@@ -163,7 +163,7 @@ export const BenchmarkProposalSchema = z.object({
 export const AdminUsersSchema = z.object({
   admin_id: EntityId,
   target_user_id: EntityId,
-  new_role: z.enum(["supplier", "agency", "admin", "ict_head", "requestor"])
+  new_role: z.enum(["supplier", "agency", "admin", "ict_head", "requestor", "both", "banned"])
 });
 
 export const AdminApproveSchema = z.object({

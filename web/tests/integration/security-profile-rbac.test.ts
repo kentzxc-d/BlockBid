@@ -273,6 +273,43 @@ describe("Security: Profile RBAC & Mass-Assignment", () => {
     }
   });
 
+  it("fails closed with 403 when an email-only user with zero linked wallets attempts to bind a 0x wallet address", async () => {
+    const arbitraryWallet = "0x000000000000000000000000000000000000dEaD";
+    const getUserSpy = vi.spyOn(privy, "getUser").mockResolvedValue({
+      id: PERSONA_BY_CODE["SUP-001"].id,
+      linkedAccounts: [{ type: "email", address: "sup1@example.test" }],
+    } as any);
+
+    try {
+      const postRes = await postProfile(
+        buildJsonRequest("/api/user/profile", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            id: PERSONA_BY_CODE["SUP-001"].id,
+            role: "supplier",
+            wallet_address: arbitraryWallet,
+          },
+        }),
+      );
+      expect(postRes.status).toBe(403);
+
+      const patchRes = await patchProfile(
+        buildJsonRequest("/api/user/profile", {
+          method: "PATCH",
+          token: "token-sup-001",
+          body: {
+            id: PERSONA_BY_CODE["SUP-001"].id,
+            wallet_address: `  ${arbitraryWallet}`,
+          },
+        }),
+      );
+      expect(patchRes.status).toBe(403);
+    } finally {
+      getUserSpy.mockRestore();
+    }
+  });
+
   it("fails closed when isUserBanned encounters a Supabase query error", async () => {
     const supabase = createTestSupabaseClient();
     setFault({
