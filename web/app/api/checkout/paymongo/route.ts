@@ -199,7 +199,7 @@ export async function POST(req: Request) {
     } catch {
       // Fallback to default origin
     }
-    const returnUrl = `${origin}/dashboard/top-up?status=return&intent=${encodeURIComponent(intentId)}&amount=${encodeURIComponent(String(amount))}&returnTo=${encodeURIComponent(safeReturnTo)}`;
+    const returnUrl = `${origin}/top-up?status=return&intent=${encodeURIComponent(intentId)}&amount=${encodeURIComponent(String(amount))}&returnTo=${encodeURIComponent(safeReturnTo)}`;
 
     const attachRes = await fetch(
       `https://api.paymongo.com/v1/payment_intents/${encodeURIComponent(intentId)}/attach`,

@@ -3,6 +3,7 @@
 import React, { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { usePrivy } from "@privy-io/react-auth";
+import OnboardingGuard from "@/components/OnboardingGuard";
 import EscrowTopUpCheckout from "@/components/payments/EscrowTopUpCheckout";
 import { parseInitialAmount, sanitizeReturnTo } from "@/lib/topup-params";
 
@@ -28,10 +29,12 @@ function TopUpPageInner() {
   );
 }
 
-export default function DashboardTopUpPage() {
+export default function TopUpPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background" />}>
-      <TopUpPageInner />
-    </Suspense>
+    <OnboardingGuard>
+      <Suspense fallback={<div className="min-h-screen bg-background" />}>
+        <TopUpPageInner />
+      </Suspense>
+    </OnboardingGuard>
   );
 }

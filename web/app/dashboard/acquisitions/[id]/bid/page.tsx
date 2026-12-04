@@ -50,7 +50,7 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
       .then(data => {
         if (data.project) {
           setProject(data.project);
-          
+
           // Filter out reputation so the supplier can't spoof it. It will be auto-injected during evaluation.
           const visibleCriteria = data.project.criteria.filter(
             (c: any) => !c.name.toLowerCase().includes("reputation")
@@ -114,7 +114,7 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
       const token = await getAccessToken();
       const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/ai/enhance`, {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
@@ -151,19 +151,19 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
 
     try {
       const wallet = wallets[0];
-      
+
       // 0. JIT Faucet Call
       try {
         const token = await getAccessToken();
         await fetch('/api/gas-sponsor', {
           method: 'POST',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${token}`
           },
-          body: JSON.stringify({ 
+          body: JSON.stringify({
             wallet_address: wallet.address,
-            user_id: user.id 
+            user_id: user.id
           })
         });
       } catch (gasErr) {
@@ -208,7 +208,7 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
       // 2. COMMIT BID ON-CHAIN
       console.log("Committing Bid...");
       const payloadHash = keccak256(toHex(JSON.stringify(fields)));
-      
+
       const commitHash = await walletClient.writeContract({
         address: escrowAddress,
         abi: BlockBidArtifact.abi,
@@ -234,7 +234,7 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
       const token = await getAccessToken();
       const res = await fetch("/api/bids", {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
@@ -251,7 +251,7 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
 
       setShowConfirmModal(false);
       setShowSuccess(true);
-      
+
       // Auto redirect after 3 seconds
       setTimeout(() => {
         router.push("/dashboard/my-bids");
@@ -411,7 +411,7 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
           projectTitle={project.title}
           requiredBond={project.budget * 0.01}
           currentBalance={onChainBalance}
-          topUpHref={`/dashboard/top-up?amount=${computeBidBondShortfall(project.budget, onChainBalance)}&returnTo=${encodeURIComponent(`/dashboard/acquisitions/${params.id}/bid`)}`}
+          topUpHref={`/top-up?amount=${computeBidBondShortfall(project.budget, onChainBalance)}&returnTo=${encodeURIComponent(`/dashboard/acquisitions/${params.id}/bid`)}`}
           onClose={() => setShowInsufficientModal(false)}
         />
       )}
