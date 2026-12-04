@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { validateUploadFile } from "@/lib/file-validation";
 import { CheckCircleIcon, CloudArrowUpIcon, DocumentTextIcon, XCircleIcon, PaperAirplaneIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { useWallets } from "@privy-io/react-auth";
 import { createWalletClient, custom, parseEther } from "viem";
@@ -33,7 +34,15 @@ export default function VerificationTab({ profile, refreshProfile }: { profile: 
     setError(null);
 
     try {
-      // Upload all 5 files
+      for (const [type, file] of Object.entries(files)) {
+        if (!file) throw new Error("Missing file for " + type);
+        const validation = await validateUploadFile(file, "kyc");
+        if (!validation.ok) {
+          throw new Error(`${type}: ${validation.error || "Invalid KYC file"}`);
+        }
+      }
+
+      // Upload all validated files
       const uploadPromises = Object.entries(files).map(async ([type, file]) => {
         if (!file) throw new Error("Missing file for " + type);
 
@@ -170,7 +179,7 @@ export default function VerificationTab({ profile, refreshProfile }: { profile: 
             <div className="shrink-0 relative">
               <input
                 type="file"
-                accept=".pdf,image/*"
+                accept=".pdf,.png,.jpg,.jpeg"
                 onChange={(e) => handleFileChange(doc.key, e.target.files?.[0] || null)}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />

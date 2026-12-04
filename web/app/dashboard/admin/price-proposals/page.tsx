@@ -39,7 +39,12 @@ export default function PriceProposalsAdminPage() {
 
   const fetchProposals = async () => {
     try {
-      const res = await fetch("/api/benchmark/proposals?status=pending");
+      const token = await getAccessToken();
+      const res = await fetch("/api/benchmark/proposals?status=pending", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
       const data = await res.json();
       if (data.success) {
         setProposals(data.proposals);

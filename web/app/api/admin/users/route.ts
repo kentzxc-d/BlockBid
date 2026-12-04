@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { recordAuditLog } from "@/lib/audit-log";
 import { verifyUser } from "@/lib/auth";
 import { AdminUsersSchema } from "@/lib/schemas";
 
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: true, users }, { status: 200 });
   } catch (err: any) {
     console.error("Admin Users API GET Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to fetch users" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
@@ -89,9 +90,17 @@ export async function PATCH(request: Request) {
 
     if (error) throw error;
 
+    await recordAuditLog(supabase, {
+      actor_id: verifiedUserId,
+      action: "admin_role_change",
+      target_type: "profile",
+      target_id: target_user_id,
+      metadata: { new_role },
+    });
+
     return NextResponse.json({ success: true, user: updatedUser }, { status: 200 });
   } catch (err: any) {
     console.error("Admin Users API PATCH Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to update user role" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

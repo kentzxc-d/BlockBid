@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { privy } from '@/lib/auth';
+import { escapeHtml } from '@/lib/schemas';
 import { Resend } from 'resend';
 
 const resend = new Resend(process.env.RESEND_API_KEY || '');
@@ -54,6 +55,8 @@ export async function POST(req: Request) {
       }
 
       // 4. Send email using Resend
+      const safeSupplierName = escapeHtml(supplierName);
+      const safeProjectTitle = escapeHtml(String(record.title || 'Project'));
       const { data, error } = await resend.emails.send({
         from: 'BlockBid <onboarding@blockbid.site>',
         to: [supplierEmail],
@@ -64,10 +67,10 @@ export async function POST(req: Request) {
               <h1 style="color: #111; font-family: sans-serif; text-transform: uppercase;">[ CONTRACT_AWARDED ]</h1>
             </div>
             
-            <p style="color: #333; font-size: 16px;">Hello ${supplierName},</p>
+            <p style="color: #333; font-size: 16px;">Hello ${safeSupplierName},</p>
             
             <p style="color: #333; font-size: 16px;">
-              Congratulations! Your bid for the project <strong>"${record.title}"</strong> has been accepted and awarded to you.
+              Congratulations! Your bid for the project <strong>"${safeProjectTitle}"</strong> has been accepted and awarded to you.
             </p>
             
             <div style="background: #eef2ff; border-left: 4px solid #4f46e5; padding: 16px; margin: 24px 0;">
@@ -91,7 +94,7 @@ export async function POST(req: Request) {
 
       if (error) {
         console.error('Error sending email:', error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ error: 'Failed to send email' }, { status: 500 });
       }
 
       return NextResponse.json({ success: true, message: 'Email sent successfully', data });
@@ -101,6 +104,6 @@ export async function POST(req: Request) {
 
   } catch (error: any) {
     console.error('Webhook error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

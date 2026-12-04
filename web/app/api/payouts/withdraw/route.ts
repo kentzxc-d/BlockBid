@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { recordAuditLog } from "@/lib/audit-log";
 import { isUserBanned, verifyUser } from "@/lib/auth";
 import { actionRateLimiter, globalRateLimiter } from "@/lib/rate-limit";
 import { WithdrawalSchema } from "@/lib/schemas";
@@ -117,6 +118,17 @@ export async function POST(req: Request) {
     if (insertError) {
       throw insertError;
     }
+
+    await recordAuditLog(supabase, {
+      actor_id: verifiedUserId,
+      action: "withdrawal_requested",
+      target_type: "withdrawal_request",
+      target_id: data.id,
+      metadata: {
+        amount,
+        channel_code: channelCode,
+      },
+    });
 
     return NextResponse.json(
       { success: true, request: data },

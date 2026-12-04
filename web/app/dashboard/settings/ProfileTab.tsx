@@ -3,9 +3,12 @@
 import { useRef, useState, useEffect } from "react";
 import Avatar from "boring-avatars";
 import { CheckCircleIcon, PencilIcon } from "@heroicons/react/24/solid";
+import { usePrivy } from "@privy-io/react-auth";
 import { createClient } from "@/utils/supabase/client";
+import { validateUploadFile } from "@/lib/file-validation";
 
 export default function ProfileTab({ user, profile, loadingProfile, refreshProfile }: any) {
+  const { getAccessToken } = usePrivy();
   const [nickname, setNickname] = useState("");
   const [role, setRole] = useState("");
   const [entityType, setEntityType] = useState("");
@@ -38,9 +41,13 @@ export default function ProfileTab({ user, profile, loadingProfile, refreshProfi
     setSaveSuccess(false);
     
     try {
+      const token = await getAccessToken();
       const response = await fetch("/api/user/profile", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           id: user.id,
           nickname,
@@ -75,11 +82,17 @@ export default function ProfileTab({ user, profile, loadingProfile, refreshProfi
 
     setIsUploading(true);
     const supabase = createClient();
-    
+
     try {
+      const validation = await validateUploadFile(file, "avatar");
+      if (!validation.ok) {
+        alert(validation.error || "Invalid avatar file.");
+        return;
+      }
+
       const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}-${Math.random()}.${fileExt}`;
-      
+      const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
+
       const { error: uploadError } = await supabase.storage
         .from('avatars')
         .upload(fileName, file);
@@ -93,10 +106,14 @@ export default function ProfileTab({ user, profile, loadingProfile, refreshProfi
         .getPublicUrl(fileName);
 
       const publicUrl = data.publicUrl;
+      const token = await getAccessToken();
 
       const response = await fetch("/api/user/profile", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           id: user.id,
           avatar_url: publicUrl,
@@ -126,7 +143,7 @@ export default function ProfileTab({ user, profile, loadingProfile, refreshProfi
           type="file" 
           ref={fileInputRef} 
           className="hidden" 
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp"
           onChange={handleAvatarUpload}
         />
         <div 

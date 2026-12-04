@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createWalletClient, http, parseEther, createPublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { polygonAmoy } from "viem/chains";
+import { recordAuditLog } from "@/lib/audit-log";
 import { verifyUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,8 @@ export async function POST(req: Request) {
 
     const privateKey = process.env.ADMIN_PRIVATE_KEY;
     if (!privateKey) {
-      return NextResponse.json({ error: "ADMIN_PRIVATE_KEY not configured" }, { status: 500 });
+      console.error("Fund wallet error: ADMIN_PRIVATE_KEY not configured");
+      return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 
     // Format private key if needed
@@ -55,12 +57,23 @@ export async function POST(req: Request) {
       value: parseEther(amount.toString()),
     });
 
-    // Wait for receipt (optional, but good to confirm)
-    await publicClient.waitForTransactionReceipt({ hash });
+    // Wait for receipt and verify on-chain success
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== "success") {
+      return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
+    }
+
+    await recordAuditLog(supabase, {
+      actor_id: verifiedUserId,
+      action: "admin_fund_wallet",
+      target_type: "wallet",
+      target_id: recipientAddress,
+      metadata: { amount, tx_hash: hash },
+    });
 
     return NextResponse.json({ success: true, hash });
   } catch (error: any) {
     console.error("Fund wallet error:", error);
-    return NextResponse.json({ error: error.message || "Failed to send funds" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

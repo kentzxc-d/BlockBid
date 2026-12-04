@@ -4,6 +4,7 @@ import { createWalletClient, http, keccak256, publicActions, toHex } from "viem"
 import { privateKeyToAccount } from "viem/accounts";
 import { BlockBidABI } from "@/lib/abi";
 import { isUserBanned, privy, verifyUser } from "@/lib/auth";
+import { escapeHtml } from "@/lib/schemas";
 import { activeChain } from "@/utils/network";
 import { Resend } from "resend";
 
@@ -31,7 +32,7 @@ export async function POST(
     const params = await props.params;
     const { sender_id, role } = await req.json();
     const projectId = params.id;
-    
+
     if (!sender_id || !role || (role !== 'requestor' && role !== 'supplier')) {
       return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400 });
     }
@@ -39,14 +40,14 @@ export async function POST(
     if (sender_id !== verifiedUserId) {
       return NextResponse.json({ error: "Forbidden: Cannot sign off for another user" }, { status: 403 });
     }
-    
+
     // Verify the project is currently awarded and the caller owns the declared party role
     const { data: project, error: projError } = await supabase
       .from('projects')
       .select('status, awarded_supplier_id, requestor_id, title, tx_hash, settlement_tx_hash')
       .eq('id', projectId)
       .single();
-      
+
     if (projError || !project) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
@@ -95,7 +96,7 @@ export async function POST(
           sender_id: verifiedUserId,
           content: signOffCode
         });
-      
+
       if (insertError) throw insertError;
     }
 
@@ -114,7 +115,7 @@ export async function POST(
     const hasSupplierSigned = allMessages.some(
       (m: any) => m.content === '[SYSTEM_SIGNOFF_SUPPLIER]' && m.sender_id === project.awarded_supplier_id
     );
-    
+
     let isCompleted = false;
     let settlementTxHash: string | null = null;
 
@@ -142,7 +143,7 @@ export async function POST(
         }
         try {
           console.log(`Executing confirmDelivery for project ${projectId} on-chain...`);
-          
+
           const account = privateKeyToAccount(`0x${rawAdminKey!.replace(/^0x/, '')}`);
           const client = createWalletClient({
             account,
@@ -156,7 +157,7 @@ export async function POST(
             functionName: 'confirmDelivery',
             args: [projectId]
           });
-          
+
           // Wait for receipt and verify success
           const receipt = await client.waitForTransactionReceipt({ hash });
           if (receipt.status !== "success") {
@@ -191,9 +192,9 @@ export async function POST(
         .eq('id', projectId)
         .eq('status', 'awarded')
         .select('id');
-        
+
       if (updateError) throw updateError;
-      
+
       if (closedProjects && closedProjects.length > 0) {
         // Add final completion marker message once upon state transition
         const { error: completeMsgErr } = await supabase
@@ -244,13 +245,13 @@ export async function POST(
     } else if (!existingSignOff) {
       // The other party hasn't signed yet, and this is a new sign-off. Notify them!
       const recipientId = role === 'requestor' ? project.awarded_supplier_id : project.requestor_id;
-      
+
       if (recipientId) {
         try {
           const user = await privy.getUser(recipientId);
           const emailAccount = user.linkedAccounts.find((acc) => acc.type === 'email') as any;
           const googleAccount = user.linkedAccounts.find((acc) => acc.type === 'google_oauth') as any;
-          
+
           let recipientEmail = '';
           if (emailAccount && emailAccount.address) recipientEmail = emailAccount.address;
           else if (googleAccount && googleAccount.email) recipientEmail = googleAccount.email;
@@ -258,7 +259,8 @@ export async function POST(
           if (recipientEmail) {
             const resend = new Resend(process.env.RESEND_API_KEY || '');
             const otherParty = role === 'requestor' ? 'Requestor (ICT)' : 'Supplier';
-            
+            const safeProjectTitle = escapeHtml(String(project.title || 'Project'));
+
             await resend.emails.send({
               from: 'BlockBid <onboarding@blockbid.site>',
               to: [recipientEmail],
@@ -270,7 +272,7 @@ export async function POST(
                   </div>
                   
                   <p style="color: #333; font-size: 16px;">
-                    The <strong>${otherParty}</strong> has just signed off on the project <strong>"${project.title}"</strong>.
+                    The <strong>${otherParty}</strong> has just signed off on the project <strong>"${safeProjectTitle}"</strong>.
                   </p>
                   
                   <div style="background: #eef2ff; border-left: 4px solid #4f46e5; padding: 16px; margin: 24px 0;">
@@ -299,9 +301,9 @@ export async function POST(
         }
       }
     }
-    
-    return NextResponse.json({ 
-      success: true, 
+
+    return NextResponse.json({
+      success: true,
       isCompleted,
       hasRequestorSigned,
       hasSupplierSigned,

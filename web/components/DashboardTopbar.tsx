@@ -8,11 +8,12 @@ import Image from "next/image";
 import Avatar from "boring-avatars";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import { validateUploadFile } from "@/lib/file-validation";
 import { useProfile } from "@/contexts/ProfileContext";
 import NotificationBell from "@/components/NotificationBell";
 
 export default function DashboardTopbar() {
-  const { user, ready, logout } = usePrivy();
+  const { user, ready, logout, getAccessToken } = usePrivy();
   const { profile, refreshProfile } = useProfile();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
@@ -59,10 +60,16 @@ export default function DashboardTopbar() {
     const supabase = createClient();
     
     try {
+      const validation = await validateUploadFile(file, "avatar");
+      if (!validation.ok) {
+        alert(validation.error || "Invalid avatar file.");
+        return;
+      }
+
       // 1. Upload to Supabase Storage
       const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}-${Math.random()}.${fileExt}`;
-      
+      const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
+
       const { error: uploadError } = await supabase.storage
         .from('avatars')
         .upload(fileName, file);
@@ -77,11 +84,15 @@ export default function DashboardTopbar() {
         .getPublicUrl(fileName);
 
       const publicUrl = data.publicUrl;
+      const token = await getAccessToken();
 
       // 3. Save to Profile API
       const response = await fetch("/api/user/profile", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           id: user.id,
           avatar_url: publicUrl,
@@ -154,7 +165,7 @@ export default function DashboardTopbar() {
             type="file" 
             ref={fileInputRef} 
             className="hidden" 
-            accept="image/*"
+            accept="image/png,image/jpeg,image/webp"
             onChange={handleAvatarUpload}
           />
           <div 

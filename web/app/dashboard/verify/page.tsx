@@ -3,6 +3,7 @@
 import { useState, useRef } from "react";
 import { useProfile } from "@/contexts/ProfileContext";
 import { createClient } from "@/utils/supabase/client";
+import { validateUploadFile } from "@/lib/file-validation";
 import { usePrivy } from "@privy-io/react-auth";
 import {
   CheckBadgeIcon,
@@ -39,6 +40,14 @@ export default function VerifyPage() {
     setMessage(null);
 
     try {
+      const validateDoc = async (file: File | null, docType: string) => {
+        if (!file) return;
+        const validation = await validateUploadFile(file, "kyc");
+        if (!validation.ok) {
+          throw new Error(`${docType}: ${validation.error || "Invalid KYC file"}`);
+        }
+      };
+
       const uploadDoc = async (file: File | null, docType: string) => {
         if (!file) return;
         const fileExt = file.name.split('.').pop();
@@ -65,11 +74,16 @@ export default function VerifyPage() {
 
       if (isCompany) {
         if (!dtiSec || !bir2303 || !mayorsPermit) throw new Error("Please upload all company documents");
+        await validateDoc(dtiSec, "dti_sec");
+        await validateDoc(bir2303, "bir_2303");
+        await validateDoc(mayorsPermit, "mayors_permit");
         await uploadDoc(dtiSec, "dti_sec");
         await uploadDoc(bir2303, "bir_2303");
         await uploadDoc(mayorsPermit, "mayors_permit");
       } else {
         if (!primaryId || !selfie) throw new Error("Please upload all required individual documents");
+        await validateDoc(primaryId, "primary_id");
+        await validateDoc(selfie, "selfie");
         await uploadDoc(primaryId, "primary_id");
         await uploadDoc(selfie, "selfie");
       }

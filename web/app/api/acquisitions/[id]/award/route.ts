@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createWalletClient, http, publicActions } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { BlockBidABI } from "@/lib/abi";
+import { recordAuditLog } from "@/lib/audit-log";
 import { verifyUser } from "@/lib/auth";
 import { activeChain } from "@/utils/network";
 
@@ -35,7 +36,7 @@ export async function POST(
     const params = await props.params;
     const { bid_id, supplier_id, project_title } = await req.json();
     const projectId = params.id;
-    
+
     if ((!bid_id && !supplier_id) || !projectId) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
@@ -132,7 +133,7 @@ export async function POST(
           chain: activeChain,
           transport: http(rpcUrl || "https://polygon-amoy-bor-rpc.publicnode.com")
         }).extend(publicActions);
-        
+
         // Get supplier wallet address
         const { data: profileData } = await supabase.from('profiles').select('wallet_address').eq('id', resolvedSupplierId).single();
         const realSupplierAddress = profileData?.wallet_address;
@@ -140,14 +141,14 @@ export async function POST(
         if (realSupplierAddress) {
           console.log(`Executing finalizeAward for project ${projectId} on-chain...`);
           const bidHash = winningBid?.on_chain_hash || ("0x" + "0".repeat(64));
-          
+
           const hash = await client.writeContract({
             address: contractAddress,
             abi: BlockBidABI,
             functionName: 'finalizeAward',
             args: [projectId, realSupplierAddress as `0x${string}`, bidHash]
           });
-          
+
           const receipt = await client.waitForTransactionReceipt({ hash });
           if (receipt.status !== "success") {
             throw new Error("On-chain finalizeAward transaction reverted");
@@ -163,7 +164,7 @@ export async function POST(
         return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
       }
     }
-    
+
     // 1. Atomic conditional update so only an open project transitions to awarded
     const awardedAt = new Date().toISOString();
     const { data: updatedProjects, error: updateError } = await supabase
@@ -177,7 +178,7 @@ export async function POST(
       .eq('id', projectId)
       .eq('status', 'open')
       .select('id');
-      
+
     if (updateError) {
       console.error("Failed to update project status:", updateError);
       return NextResponse.json({ error: "Failed to update project status" }, { status: 500 });
@@ -186,7 +187,7 @@ export async function POST(
     if (!updatedProjects || updatedProjects.length === 0) {
       return NextResponse.json({ error: "Conflict: Project was already awarded" }, { status: 409 });
     }
-    
+
     // 1.5 Update the winning bid's status to 'won'
     const { error: bidUpdateError } = await supabase
       .from('bids')
@@ -201,9 +202,9 @@ export async function POST(
       .update({ status: 'rejected' })
       .eq('project_id', projectId)
       .neq('id', winningBid.id);
-      
+
     if (loserUpdateError) console.error("Failed to update losing bids:", loserUpdateError);
-    
+
     // 1.7 Increase reputation score for winning supplier (Max 100)
     const { data: supplierProfile } = await supabase
       .from('profiles')
@@ -221,7 +222,7 @@ export async function POST(
         console.error("Failed to update winning supplier reputation:", repUpdateError);
       }
     }
-    
+
     // 2. Create a notification for the winning supplier
     const { error: notifError } = await supabase
       .from('notifications')
@@ -232,9 +233,20 @@ export async function POST(
         message: `Congratulations! Your bid for "${project_title || 'a project'}" was selected as the winner.`,
         link: `/dashboard/acquisitions/${projectId}/workspace`
       });
-      
+
     if (notifError) console.error("Failed to insert notification:", notifError);
-    
+
+    await recordAuditLog(supabase, {
+      actor_id: verifiedUserId,
+      action: "project_awarded",
+      target_type: "project",
+      target_id: projectId,
+      metadata: {
+        supplier_id: resolvedSupplierId,
+        tx_hash: awardTxHash,
+      },
+    });
+
     return NextResponse.json({
       success: true,
       winnerName: supplierProfile?.nickname || null,
