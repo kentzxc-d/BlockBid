@@ -55,7 +55,10 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
 
     try {
       setLoadingProfile(true);
-      const res = await fetch(`/api/user/profile?id=${user!.id}`);
+      const token = await getAccessToken();
+      const res = await fetch(`/api/user/profile?id=${user!.id}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.profile) {

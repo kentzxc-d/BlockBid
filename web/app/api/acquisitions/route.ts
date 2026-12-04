@@ -52,6 +52,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden: Cannot create projects for another user" }, { status: 403 });
     }
 
+    const { data: callerProfile, error: profileError } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", verifiedUserId)
+      .maybeSingle();
+
+    if (profileError) {
+      throw profileError;
+    }
+
+    if (!callerProfile || !["agency", "requestor", "admin", "ict_head"].includes(callerProfile.role)) {
+      return NextResponse.json(
+        { error: "Forbidden: Only authorized requestors or agencies can create acquisitions" },
+        { status: 403 }
+      );
+    }
+
     // 1. Anti-Spam: Check active projects limit
     const { count: activeCount, error: countError } = await supabase
       .from("projects")
@@ -122,7 +139,7 @@ export async function POST(request: Request) {
     
   } catch (err: any) {
     console.error("Acquisition API Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to create acquisition" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
@@ -187,7 +204,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: true, projects }, { status: 200 });
   } catch (err: any) {
     console.error("Acquisition API Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to fetch acquisitions" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 

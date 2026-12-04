@@ -14,18 +14,41 @@ const createSanitizedString = (min?: number, max?: number) => {
 const SanitizedString = createSanitizedString();
 const EthereumAddress = z.string().regex(/^0x[a-fA-F0-9]{40}$/, "Invalid Ethereum address format");
 
+export function escapeHtml(val: string): string {
+  return val
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export const SafeHttpUrl = z
+  .string()
+  .url()
+  .refine((u) => /^https?:\/\//i.test(u), "URL must use http or https");
+
 // --- API Route Schemas ---
 
-export const ProfileSchema = z.object({
-  id: z.string(), // Changed to string to accept Privy DIDs (e.g., did:privy:...)
-  role: z.enum(["supplier", "agency", "admin", "ict_head"]),
+const profileBaseFields = {
   entity_type: z.enum(["individual", "company", "government", "ngo"]).optional().nullable(),
   nickname: createSanitizedString(undefined, 100).optional().nullable(),
   wallet_address: z.string().optional().nullable(), // Relaxed to allow either email or eth address
-  avatar_url: z.string().url().optional().nullable(),
+  avatar_url: SafeHttpUrl.optional().nullable(),
   location: createSanitizedString(undefined, 200).optional().nullable(),
   contact_name: createSanitizedString(undefined, 100).optional().nullable(),
   contact_number: z.string().max(20).optional().nullable(),
+};
+
+export const ProfileSchema = z.object({
+  id: z.string(), // Changed to string to accept Privy DIDs (e.g., did:privy:...)
+  role: z.enum(["supplier", "agency", "requestor"]),
+  ...profileBaseFields,
+});
+
+export const ProfileUpdateSchema = z.object({
+  id: z.string().min(1),
+  ...profileBaseFields,
 });
 
 const EntityId = z.string().min(1, "ID is required");
@@ -134,7 +157,7 @@ export const BenchmarkProposalSchema = z.object({
   subcategory: SanitizedString.optional().nullable(),
   specs_description: SanitizedString.optional().nullable(),
   proposed_price: z.number().positive(),
-  proof_link: z.string().url().optional().nullable()
+  proof_link: SafeHttpUrl.optional().nullable()
 });
 
 export const AdminUsersSchema = z.object({

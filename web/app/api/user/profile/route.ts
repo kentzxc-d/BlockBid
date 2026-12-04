@@ -1,11 +1,25 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { verifyUser } from "@/lib/auth";
-import { ProfileSchema } from "@/lib/schemas";
+import { isUserBanned, privy, verifyUser } from "@/lib/auth";
+import { ProfileSchema, ProfileUpdateSchema } from "@/lib/schemas";
 
 export const dynamic = 'force-dynamic';
 
-// Use admin client for server-side trusted operations to bypass RLS
+const CACHE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  'Pragma': 'no-cache',
+  'Expires': '0',
+};
+
+function createServiceClient() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const supabaseKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    "";
+  return createClient(supabaseUrl, supabaseKey);
+}
 
 export async function POST(req: Request) {
   const verifiedUserId = await verifyUser(req);
@@ -13,11 +27,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
-  const supabase = createClient(supabaseUrl, supabaseKey);
+  const supabase = createServiceClient();
 
   try {
+    if (await isUserBanned(supabase, verifiedUserId)) {
+      return NextResponse.json({ error: "Forbidden: Account is banned" }, { status: 403 });
+    }
+
     const rawBody = await req.json();
     const parseResult = ProfileSchema.safeParse(rawBody);
 
@@ -30,8 +46,26 @@ export async function POST(req: Request) {
     if (id !== verifiedUserId) {
       return NextResponse.json({ error: "Forbidden: Cannot update another user's profile" }, { status: 403 });
     }
-    
-    const profilePayload: Record<string, any> = { id, role };
+
+    const { data: existingProfile, error: existingError } = await supabase
+      .from('profiles')
+      .select('id, role')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (existingError) {
+      console.error("Supabase profile lookup error:", existingError);
+      return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    }
+
+    if (existingProfile?.role === "banned") {
+      return NextResponse.json({ error: "Forbidden: Account is banned" }, { status: 403 });
+    }
+
+    // Preserve existing role on subsequent POST upserts so users cannot overwrite privileged or current roles.
+    const effectiveRole = existingProfile?.role ?? role;
+
+    const profilePayload: Record<string, any> = { id, role: effectiveRole };
     if (entity_type !== undefined) profilePayload.entity_type = entity_type;
     if (nickname !== undefined) profilePayload.nickname = nickname;
     if (wallet_address !== undefined) profilePayload.wallet_address = wallet_address;
@@ -40,20 +74,20 @@ export async function POST(req: Request) {
     if (contact_name !== undefined) profilePayload.contact_name = contact_name;
     if (contact_number !== undefined) profilePayload.contact_number = contact_number;
 
-    // Upsert to handle cases where they might update it later
     const { data, error } = await supabase
       .from('profiles')
       .upsert([profilePayload])
       .select();
-      
+
     if (error) {
       console.error("Supabase insert error:", error);
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: "Failed to save profile" }, { status: 400 });
     }
-    
+
     return NextResponse.json({ success: true, profile: data[0] });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    console.error("Profile POST error:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
@@ -63,48 +97,75 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
-  const supabase = createClient(supabaseUrl, supabaseKey);
+  const supabase = createServiceClient();
 
   try {
-    const body = await req.json();
-    const { id, ...updates } = body;
-    
-    if (!id) {
-      return NextResponse.json({ error: "Missing ID" }, { status: 400 });
+    if (await isUserBanned(supabase, verifiedUserId)) {
+      return NextResponse.json({ error: "Forbidden: Account is banned" }, { status: 403 });
     }
+
+    const body = await req.json();
+    const parseResult = ProfileUpdateSchema.safeParse(body);
+
+    if (!parseResult.success) {
+      return NextResponse.json({ error: "Invalid data", details: parseResult.error.issues }, { status: 400 });
+    }
+
+    const { id, ...safeUpdates } = parseResult.data;
 
     if (id !== verifiedUserId) {
       return NextResponse.json({ error: "Forbidden: Cannot update another user's profile" }, { status: 403 });
     }
-    
+
+    if (safeUpdates.wallet_address && /^0x/i.test(safeUpdates.wallet_address)) {
+      const privyUser = await privy.getUser(verifiedUserId);
+      const linkedWallets = (privyUser?.linkedAccounts ?? []).filter(
+        (acc: any) => acc.type === "wallet" && typeof acc.address === "string",
+      );
+      if (linkedWallets.length > 0) {
+        const normalizedTarget = safeUpdates.wallet_address.toLowerCase();
+        const matchesLinked = linkedWallets.some(
+          (acc: any) => acc.address.toLowerCase() === normalizedTarget,
+        );
+        if (!matchesLinked) {
+          return NextResponse.json(
+            { error: "Forbidden: Wallet address is not linked to your account" },
+            { status: 403 },
+          );
+        }
+      }
+    }
+
     const { data, error } = await supabase
       .from('profiles')
-      .update(updates)
+      .update(safeUpdates)
       .eq('id', id)
       .select();
-      
+
     if (error) {
       console.error("Supabase update error:", error);
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ error: "Failed to update profile" }, { status: 400 });
     }
-    
+
     return NextResponse.json({ success: true, profile: data[0] });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    console.error("Profile PATCH error:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
 export async function GET(req: Request) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
-  const supabase = createClient(supabaseUrl, supabaseKey);
+  const verifiedUserId = await verifyUser(req);
+  if (!verifiedUserId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const supabase = createServiceClient();
 
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
-    
+
     if (!id) return NextResponse.json({ error: "Missing ID" }, { status: 400 });
 
     const { data, error } = await supabase
@@ -112,22 +173,40 @@ export async function GET(req: Request) {
       .select('*')
       .eq('id', id)
       .single();
-      
-    if (error) {
-      return NextResponse.json({ error: error.message, notFound: true }, { status: 404 });
+
+    if (error || !data) {
+      return NextResponse.json({ error: "Profile not found", notFound: true }, { status: 404 });
     }
-    
+
+    let canViewFullProfile = id === verifiedUserId;
+    if (!canViewFullProfile) {
+      const { data: callerProfile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', verifiedUserId)
+        .maybeSingle();
+
+      canViewFullProfile = callerProfile?.role === 'admin' || callerProfile?.role === 'ict_head';
+    }
+
+    const profileResponse = canViewFullProfile
+      ? data
+      : {
+          id: data.id,
+          nickname: data.nickname ?? null,
+          entity_type: data.entity_type ?? null,
+          location: data.location ?? null,
+          verification_status: data.verification_status ?? null,
+          reputation_score: data.reputation_score ?? null,
+          avatar_url: data.avatar_url ?? null,
+        };
+
     return NextResponse.json(
-      { profile: data }, 
-      { 
-        headers: { 
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-          'Pragma': 'no-cache',
-          'Expires': '0'
-        } 
-      }
+      { profile: profileResponse },
+      { headers: CACHE_HEADERS }
     );
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    console.error("Profile GET error:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

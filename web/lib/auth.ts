@@ -1,4 +1,5 @@
 import { PrivyClient } from '@privy-io/server-auth';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Initialize the Privy client. 
 // Note: PRIVY_APP_SECRET must be set in your .env.local and Vercel.
@@ -29,4 +30,17 @@ export async function verifyUser(req: Request): Promise<string | null> {
     console.error("Token verification failed:", error);
     return null;
   }
+}
+
+/**
+ * Checks whether a user's profile has been marked as banned.
+ */
+export async function isUserBanned(supabase: SupabaseClient, userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', userId)
+    .maybeSingle();
+
+  return data?.role === 'banned';
 }

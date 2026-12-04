@@ -10,7 +10,7 @@ import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 export default function LoginButton({ isLanding = true }: { isLanding?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { ready, authenticated, logout, user } = usePrivy();
+  const { ready, authenticated, logout, user, getAccessToken } = usePrivy();
   
   const [invalidAccessMessage, setInvalidAccessMessage] = useState('');
   const [isInvalidModalOpen, setIsInvalidModalOpen] = useState(false);
@@ -20,7 +20,10 @@ export default function LoginButton({ isLanding = true }: { isLanding?: boolean 
     onComplete: async ({ user }) => {
       const intent = sessionStorage.getItem('loginIntent');
       try {
-        const res = await fetch(`/api/user/profile?id=${user.id}`);
+        const token = await getAccessToken();
+        const res = await fetch(`/api/user/profile?id=${user.id}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         if (res.ok) {
           const data = await res.json();
           if (data.profile) {
