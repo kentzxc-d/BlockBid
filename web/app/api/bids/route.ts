@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { verifyUser } from "@/lib/auth";
 import { verifyCommitBidTx } from "@/lib/chain-verify";
-import { actionRateLimiter } from "@/lib/rate-limit";
+import { actionRateLimiter, globalRateLimiter } from "@/lib/rate-limit";
 import { BidSchema } from "@/lib/schemas";
 
 // Initialize Supabase client with the Service Role Key to bypass RLS
@@ -14,11 +14,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (actionRateLimiter) {
-    const { success, limit, remaining, reset } = await actionRateLimiter.limit(`submit_bid_${verifiedUserId}`);
+  if (globalRateLimiter) {
+    const { success, limit, remaining, reset } = await globalRateLimiter.limit(`read_bids_${verifiedUserId}`);
     if (!success) {
       return NextResponse.json(
-        { error: "Too many bid submissions. Please try again later." },
+        { error: "Too many requests. Please try again later." },
         {
           status: 429,
           headers: {
@@ -69,6 +69,7 @@ export async function POST(request: Request) {
     }
 
     const { project_id, supplier_id, anonymous_alias, bid_values, on_chain_hash } = parseResult.data;
+    const normalizedOnChainHash = on_chain_hash ? on_chain_hash.toLowerCase() : on_chain_hash;
 
     if (supplier_id !== verifiedUserId) {
       return NextResponse.json({ error: "Forbidden: Cannot submit bid for another user" }, { status: 403 });
@@ -101,14 +102,21 @@ export async function POST(request: Request) {
 
     const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim();
     if (contractAddress) {
-      if (!on_chain_hash || !/^0x[a-fA-F0-9]{64}$/.test(on_chain_hash)) {
+      if (!normalizedOnChainHash || !/^0x[a-f0-9]{64}$/.test(normalizedOnChainHash)) {
         return NextResponse.json({ error: "Valid on-chain transaction hash is required" }, { status: 400 });
+      }
+
+      if (!profile.wallet_address || !/^0x[a-fA-F0-9]{40}$/.test(profile.wallet_address)) {
+        return NextResponse.json(
+          { error: "Verified wallet address is required to submit an on-chain bid" },
+          { status: 400 }
+        );
       }
 
       const { data: existingHashBids, error: hashCheckError } = await supabase
         .from("bids")
         .select("id")
-        .eq("on_chain_hash", on_chain_hash)
+        .eq("on_chain_hash", normalizedOnChainHash)
         .limit(1);
 
       if (hashCheckError) {
@@ -120,7 +128,7 @@ export async function POST(request: Request) {
       }
 
       const verification = await verifyCommitBidTx({
-        txHash: on_chain_hash,
+        txHash: normalizedOnChainHash,
         expectedContract: contractAddress,
         expectedProjectId: project_id,
         expectedSupplierWallet: profile.wallet_address,
@@ -147,7 +155,7 @@ export async function POST(request: Request) {
           project_id,
           supplier_id,
           anonymous_alias,
-          on_chain_hash,
+          on_chain_hash: normalizedOnChainHash,
           status: "submitted"
         }
       ])
@@ -208,11 +216,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (actionRateLimiter) {
-    const { success, limit, remaining, reset } = await actionRateLimiter.limit(`submit_bid_${verifiedUserId}`);
+  if (globalRateLimiter) {
+    const { success, limit, remaining, reset } = await globalRateLimiter.limit(`read_bids_${verifiedUserId}`);
     if (!success) {
       return NextResponse.json(
-        { error: "Too many bid submissions. Please try again later." },
+        { error: "Too many requests. Please try again later." },
         {
           status: 429,
           headers: {

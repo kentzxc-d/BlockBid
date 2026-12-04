@@ -15,7 +15,7 @@ export interface VerifyCommitBidTxResult {
   error?: string;
 }
 
-const TX_HASH_REGEX = /^0x[a-fA-F0-9]{64}$/;
+const TX_HASH_REGEX = /^0x[a-f0-9]{64}$/;
 
 /**
  * Verifies an on-chain `commitBid` transaction receipt and its `BidCommitted` event log.
@@ -27,7 +27,8 @@ export async function verifyCommitBidTx({
   expectedSupplierWallet,
   rpcUrl,
 }: VerifyCommitBidTxParams): Promise<VerifyCommitBidTxResult> {
-  if (!txHash || !TX_HASH_REGEX.test(txHash)) {
+  const normalizedTxHash = typeof txHash === "string" ? txHash.trim().toLowerCase() : "";
+  if (!normalizedTxHash || !TX_HASH_REGEX.test(normalizedTxHash)) {
     return { ok: false, error: "Invalid transaction hash format" };
   }
 
@@ -41,7 +42,7 @@ export async function verifyCommitBidTx({
       transport: http(rpcUrl || process.env.NEXT_PUBLIC_RPC_URL || "https://polygon-amoy-bor-rpc.publicnode.com"),
     });
 
-    const receipt = await client.getTransactionReceipt({ hash: txHash as `0x${string}` });
+    const receipt = await client.getTransactionReceipt({ hash: normalizedTxHash as `0x${string}` });
 
     if (receipt.status !== "success") {
       return { ok: false, error: "On-chain bid transaction did not succeed" };
@@ -58,6 +59,9 @@ export async function verifyCommitBidTx({
     });
 
     const hasMatchingEvent = parsedLogs.some((log) => {
+      if (!log.address || log.address.toLowerCase() !== expectedContract.toLowerCase()) {
+        return false;
+      }
       if (log.args?.acquisitionId !== expectedProjectId) {
         return false;
       }

@@ -295,7 +295,8 @@ describe("Security: Bidding Integrity, Blind Confidentiality, Deadlines & Gas-Sp
       );
       expect(validRes.status).toBe(201);
 
-      // 3. Replaying the same txHash on PRJ-006 -> 409
+      // 3. Replaying the same txHash (including mixed-case) on PRJ-006 -> 409
+      const mixedCaseTxHash = `0x${"D".repeat(32)}${"d".repeat(32)}`;
       const replayRes = await submitBid(
         buildJsonRequest("/api/bids", {
           method: "POST",
@@ -304,12 +305,71 @@ describe("Security: Bidding Integrity, Blind Confidentiality, Deadlines & Gas-Sp
             project_id: CANONICAL_IDS["PRJ-006"],
             supplier_id: PERSONA_BY_CODE["SUP-001"].id,
             anonymous_alias: "Replay-Bidder-01",
-            on_chain_hash: txHash,
+            on_chain_hash: mixedCaseTxHash,
             bid_values: [{ criteria_id: String(prj6Criterion!.id), value: "Replay proposal" }],
           },
         }),
       );
       expect(replayRes.status).toBe(409);
+    });
+
+    it("rejects POST /api/bids with 400 when contract is configured and caller profile.wallet_address is null or invalid", async () => {
+      process.env.NEXT_PUBLIC_CONTRACT_ADDRESS = TEST_CONTRACT_ADDRESS;
+
+      const supabase = createTestSupabaseClient();
+      const prj2Criterion = getTable("project_criteria").find(
+        (c) => c.project_id === CANONICAL_IDS["PRJ-002"],
+      );
+
+      // 1. null wallet_address -> 400
+      const { error: nullErr } = await supabase
+        .from("profiles")
+        .update({ wallet_address: null })
+        .eq("id", PERSONA_BY_CODE["SUP-001"].id);
+      expect(nullErr).toBeNull();
+
+      const nullWalletRes = await submitBid(
+        buildJsonRequest("/api/bids", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            project_id: CANONICAL_IDS["PRJ-002"],
+            supplier_id: PERSONA_BY_CODE["SUP-001"].id,
+            anonymous_alias: "NoWallet-Bidder",
+            on_chain_hash: `0x${"e".repeat(64)}`,
+            bid_values: [{ criteria_id: String(prj2Criterion!.id), value: "Proposal" }],
+          },
+        }),
+      );
+      expect(nullWalletRes.status).toBe(400);
+      expect(await nullWalletRes.json()).toEqual({
+        error: "Verified wallet address is required to submit an on-chain bid",
+      });
+
+      // 2. invalid wallet_address -> 400
+      const { error: badErr } = await supabase
+        .from("profiles")
+        .update({ wallet_address: "not-a-valid-wallet" })
+        .eq("id", PERSONA_BY_CODE["SUP-001"].id);
+      expect(badErr).toBeNull();
+
+      const badWalletRes = await submitBid(
+        buildJsonRequest("/api/bids", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            project_id: CANONICAL_IDS["PRJ-002"],
+            supplier_id: PERSONA_BY_CODE["SUP-001"].id,
+            anonymous_alias: "InvalidWallet-Bidder",
+            on_chain_hash: `0x${"f".repeat(64)}`,
+            bid_values: [{ criteria_id: String(prj2Criterion!.id), value: "Proposal" }],
+          },
+        }),
+      );
+      expect(badWalletRes.status).toBe(400);
+      expect(await badWalletRes.json()).toEqual({
+        error: "Verified wallet address is required to submit an on-chain bid",
+      });
     });
 
     it("sets Cache-Control: no-store, private on GET /api/bids", async () => {
