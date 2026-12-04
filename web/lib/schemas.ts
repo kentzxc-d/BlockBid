@@ -183,3 +183,16 @@ export const GasSponsorSchema = z.object({
   user_id: EntityId,
   wallet_address: EthereumAddress
 });
+
+export const WithdrawalSchema = z.object({
+  amount: z
+    .number()
+    .finite()
+    .min(100, "Minimum withdrawal amount is ₱100")
+    .max(5_000_000, "Maximum withdrawal amount is ₱5,000,000"),
+  channelCode: z.enum(["PH_GCASH", "PH_MAYA", "PH_BDO", "PH_BPI", "PH_UNIONBANK"]),
+  accountNumber: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\-\s]{7,25}$/, "Invalid account or mobile number format"),
+});
