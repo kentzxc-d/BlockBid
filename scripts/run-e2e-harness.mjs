@@ -808,8 +808,6 @@ async function main() {
       RESEND_WEBHOOK_SECRET_KEY: "test-resend-webhook-secret",
       PAYMONGO_SECRET_KEY: "test-paymongo-key",
       PAYMONGO_WEBHOOK_SECRET_KEY: "test-paymongo-webhook-secret",
-      XENDIT_SECRET_KEY: "test-xendit-key",
-      XENDIT_CALLBACK_TOKEN: "test-xendit-callback-token",
       WEBHOOK_SECRET: "test-webhook-secret",
       DATABASE_URL: "",
     };

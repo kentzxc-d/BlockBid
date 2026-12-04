@@ -1,9 +1,10 @@
 import { HardhatUserConfig } from "hardhat/config";
 import "@nomicfoundation/hardhat-toolbox";
 import * as dotenv from "dotenv";
-dotenv.config();
+import * as path from "path";
+dotenv.config({ path: path.resolve(__dirname, "../web/.env.local") });
 
-const pk = process.env.PRIVATE_KEY?.replace(/['"]/g, '').trim();
+const pk = (process.env.PRIVATE_KEY || process.env.ADMIN_PRIVATE_KEY)?.replace(/['"]/g, '').trim();
 const privateKey = pk ? (pk.startsWith("0x") ? pk : "0x" + pk) : "0x0000000000000000000000000000000000000000000000000000000000000000";
 
 const config: HardhatUserConfig = {
@@ -18,8 +19,8 @@ const config: HardhatUserConfig = {
       url: "http://127.0.0.1:8545"
     },
     polygonAmoy: {
-      url: process.env.POLYGON_AMOY_RPC_URL || "https://rpc-amoy.polygon.technology/",
-      accounts: process.env.PRIVATE_KEY ? [privateKey] : [],
+      url: process.env.POLYGON_AMOY_RPC_URL || process.env.NEXT_PUBLIC_RPC_URL || "https://rpc-amoy.polygon.technology/",
+      accounts: pk ? [privateKey] : [],
       chainId: 80002
     }
   },
