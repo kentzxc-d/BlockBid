@@ -232,7 +232,7 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({ 
-          supplier_id: bidToAward.supplier_id, 
+          bid_id: bidId, 
           project_title: project?.title 
         })
       });

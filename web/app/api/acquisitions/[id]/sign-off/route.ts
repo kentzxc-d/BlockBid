@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createWalletClient, http, keccak256, publicActions, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { BlockBidABI } from "@/lib/abi";
-import { privy, verifyUser } from "@/lib/auth";
+import { isUserBanned, privy, verifyUser } from "@/lib/auth";
 import { activeChain } from "@/utils/network";
 import { Resend } from "resend";
 
@@ -24,6 +24,10 @@ export async function POST(
   const supabase = createClient(supabaseUrl, supabaseKey);
 
   try {
+    if (await isUserBanned(supabase, verifiedUserId)) {
+      return NextResponse.json({ error: "Forbidden: Account is banned" }, { status: 403 });
+    }
+
     const params = await props.params;
     const { sender_id, role } = await req.json();
     const projectId = params.id;
@@ -129,9 +133,13 @@ export async function POST(
       const rawAdminKey = process.env.ADMIN_PRIVATE_KEY;
       const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}` | undefined;
       const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL;
-      const hasValidAdminKey = Boolean(rawAdminKey && /^0x?[a-fA-F0-9]{64}$/.test(rawAdminKey));
+      const hasValidAdminKey = Boolean(rawAdminKey && /^(0x)?[a-fA-F0-9]{64}$/.test(rawAdminKey));
 
-      if (hasValidAdminKey && contractAddress && (rpcUrl || process.env.NODE_ENV !== 'test')) {
+      if (hasValidAdminKey) {
+        if (!contractAddress) {
+          console.error("Sign-off Error: NEXT_PUBLIC_CONTRACT_ADDRESS is not configured");
+          return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
+        }
         try {
           console.log(`Executing confirmDelivery for project ${projectId} on-chain...`);
           
@@ -149,8 +157,11 @@ export async function POST(
             args: [projectId]
           });
           
-          // Wait for receipt
-          await client.waitForTransactionReceipt({ hash });
+          // Wait for receipt and verify success
+          const receipt = await client.waitForTransactionReceipt({ hash });
+          if (receipt.status !== "success") {
+            throw new Error("On-chain confirmDelivery transaction reverted");
+          }
           settlementTxHash = hash;
           console.log(`Blockchain confirmDelivery finalized. Tx Hash: ${hash}`);
 
@@ -161,12 +172,10 @@ export async function POST(
             content: `[SYSTEM_MILESTONE_COMPLETED]\nBoth parties have signed off.`
           });
         } catch (err: any) {
-          console.error("Sign-off Error:", err);
-          console.log("Proceeding to close project in database...");
+          console.error("Sign-off Blockchain Error:", err);
+          return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
         }
-      }
-
-      if (!settlementTxHash) {
+      } else {
         settlementTxHash = settlementDigest;
       }
 
@@ -300,6 +309,6 @@ export async function POST(
     });
   } catch (err: any) {
     console.error("Sign-Off API error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

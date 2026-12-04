@@ -8,6 +8,13 @@ import { activeChain } from "@/utils/network";
 
 export const dynamic = 'force-dynamic';
 
+class BlockchainTransactionError extends Error {
+  constructor(message = "Blockchain transaction failed") {
+    super(message);
+    this.name = "BlockchainTransactionError";
+  }
+}
+
 async function recordApprovalTxHash(projectId: string, reviewerId: string, reviewedAt: string): Promise<string> {
   const attestationHash = keccak256(
     toHex(JSON.stringify({ project_id: projectId, status: "open", reviewer_id: reviewerId, reviewed_at: reviewedAt }))
@@ -15,15 +22,15 @@ async function recordApprovalTxHash(projectId: string, reviewerId: string, revie
 
   const rawAdminKey = process.env.ADMIN_PRIVATE_KEY;
   const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL;
-  const hasValidAdminKey = Boolean(rawAdminKey && /^0x?[a-fA-F0-9]{64}$/.test(rawAdminKey));
+  const hasValidAdminKey = Boolean(rawAdminKey && /^(0x)?[a-fA-F0-9]{64}$/.test(rawAdminKey));
 
-  if (hasValidAdminKey && rpcUrl && (rpcUrl.startsWith("http://127.0.0.1") || process.env.NODE_ENV !== "test")) {
+  if (hasValidAdminKey) {
     try {
       const account = privateKeyToAccount(`0x${rawAdminKey!.replace(/^0x/, "")}`);
       const client = createWalletClient({
         account,
         chain: activeChain,
-        transport: http(rpcUrl),
+        transport: http(rpcUrl || "https://polygon-amoy-bor-rpc.publicnode.com"),
       }).extend(publicActions);
 
       const txHash = await client.sendTransaction({
@@ -31,10 +38,14 @@ async function recordApprovalTxHash(projectId: string, reviewerId: string, revie
         value: BigInt(0),
         data: attestationHash,
       });
-      await client.waitForTransactionReceipt({ hash: txHash });
+      const receipt = await client.waitForTransactionReceipt({ hash: txHash });
+      if (receipt.status !== "success") {
+        throw new Error("On-chain approval attestation transaction reverted");
+      }
       return txHash;
     } catch (rpcErr) {
-      console.warn("On-chain approval attestation failed, recording deterministic digest:", rpcErr);
+      console.error("On-chain approval attestation failed:", rpcErr);
+      throw new BlockchainTransactionError();
     }
   }
 
@@ -52,11 +63,15 @@ export async function POST(request: Request) {
   const supabase = createClient(supabaseUrl, supabaseKey);
 
   try {
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('role')
       .eq('id', verifiedUserId)
-      .single();
+      .maybeSingle();
+
+    if (profileError) {
+      throw profileError;
+    }
 
     if (!profile || (profile.role !== 'admin' && profile.role !== 'ict_head')) {
       return NextResponse.json({ error: "Forbidden: Not an admin" }, { status: 403 });
@@ -130,7 +145,10 @@ export async function POST(request: Request) {
     }, { status: 200 });
 
   } catch (err: any) {
+    if (err instanceof BlockchainTransactionError) {
+      return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
+    }
     console.error("Admin Approve API Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to process project" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

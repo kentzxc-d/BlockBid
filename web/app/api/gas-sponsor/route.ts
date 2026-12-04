@@ -32,7 +32,27 @@ export async function POST(req: Request) {
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // 1. Rate Limiting Check
+    // 0. Caller profile, ban, and wallet ownership verification
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role, wallet_address')
+      .eq('id', verifiedUserId)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("Gas sponsor profile lookup failed:", profileError);
+      return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    }
+
+    if (profile?.role === 'banned') {
+      return NextResponse.json({ error: "Forbidden: Account is banned" }, { status: 403 });
+    }
+
+    if (!profile?.wallet_address || profile.wallet_address.toLowerCase() !== wallet_address.toLowerCase()) {
+      return NextResponse.json({ error: "Forbidden: Wallet address does not match your profile" }, { status: 403 });
+    }
+
+    // 1. Rate Limiting Check (fail closed if DB query fails)
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
 
@@ -43,16 +63,18 @@ export async function POST(req: Request) {
       .gte('created_at', yesterday.toISOString());
 
     if (dbError) {
-      // If table doesn't exist yet, we will just log it and bypass for now so development doesn't break
-      console.warn("Could not check rate limit. Ensure gas_sponsorships table exists.", dbError);
-    } else if (pastRequests && pastRequests.length >= 5) {
+      console.error("Gas sponsorship rate-limit check failed:", dbError);
+      return NextResponse.json({ error: "Gas sponsorship service temporarily unavailable" }, { status: 503 });
+    }
+
+    if (pastRequests && pastRequests.length >= 5) {
       return NextResponse.json({ error: "Rate limit exceeded. Max 5 gas requests per day." }, { status: 429 });
     }
 
     // 2. Viem Setup
     const adminPrivateKey = process.env.ADMIN_PRIVATE_KEY;
     if (!adminPrivateKey) {
-      return NextResponse.json({ error: "ADMIN_PRIVATE_KEY not configured" }, { status: 500 });
+      return NextResponse.json({ error: "Gas sponsorship service is not configured" }, { status: 500 });
     }
 
     const account = privateKeyToAccount(`0x${adminPrivateKey.replace(/^0x/, '')}`);
@@ -84,26 +106,80 @@ export async function POST(req: Request) {
 
     // 5. Calculate amount to send
     const amountToSend = targetBalance - currentBalance;
-    
+
+    // 6. Reserve a slot in gas_sponsorships BEFORE sending POL on-chain
+    const { data: reservation, error: reserveError } = await supabase
+      .from('gas_sponsorships')
+      .insert({
+        user_id,
+        wallet_address,
+        amount_sent: 0,
+        tx_hash: "pending"
+      })
+      .select('id')
+      .single();
+
+    if (reserveError || !reservation) {
+      console.error("Failed to reserve gas sponsorship slot:", reserveError);
+      return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    }
+
+    // Re-check quota after inserting reservation to close concurrent TOCTOU drain races
+    const { data: concurrentCheck, error: concurrentCheckErr } = await supabase
+      .from('gas_sponsorships')
+      .select('id')
+      .eq('user_id', user_id)
+      .gte('created_at', yesterday.toISOString());
+
+    if (concurrentCheckErr) {
+      await supabase.from('gas_sponsorships').delete().eq('id', reservation.id);
+      return NextResponse.json({ error: "Gas sponsorship service temporarily unavailable" }, { status: 503 });
+    }
+
+    if (concurrentCheck && concurrentCheck.length > 5) {
+      await supabase.from('gas_sponsorships').delete().eq('id', reservation.id);
+      return NextResponse.json({ error: "Rate limit exceeded. Max 5 gas requests per day." }, { status: 429 });
+    }
+
     console.log(`Sending ${formatEther(amountToSend)} POL to ${wallet_address} for gas...`);
 
-    // 6. Send the gas
-    const hash = await client.sendTransaction({
-      to: wallet_address as `0x${string}`,
-      value: amountToSend,
-      chain: activeChain
-    });
+    // 7. Send the gas and verify receipt; clean up reservation on failure/revert
+    let hash: `0x${string}`;
+    try {
+      hash = await client.sendTransaction({
+        to: wallet_address as `0x${string}`,
+        value: amountToSend,
+        chain: activeChain
+      });
 
-    // Wait for it so the frontend can immediately submit its own tx
-    await client.waitForTransactionReceipt({ hash });
+      const receipt = await client.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") {
+        throw new Error("Gas sponsorship transaction reverted");
+      }
+    } catch (txErr: any) {
+      console.error("Gas sponsorship transaction failed:", txErr);
+      const { error: cleanupErr } = await supabase
+        .from('gas_sponsorships')
+        .delete()
+        .eq('id', reservation.id);
+      if (cleanupErr) {
+        console.error("Failed to clean up pending gas sponsorship row:", cleanupErr);
+      }
+      return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
+    }
 
-    // 7. Log to database
-    await supabase.from('gas_sponsorships').insert({
-      user_id,
-      wallet_address,
-      amount_sent: parseFloat(formatEther(amountToSend)),
-      tx_hash: hash
-    });
+    // 8. Finalize reservation row with actual amount and tx_hash
+    const { error: finalizeError } = await supabase
+      .from('gas_sponsorships')
+      .update({
+        amount_sent: parseFloat(formatEther(amountToSend)),
+        tx_hash: hash
+      })
+      .eq('id', reservation.id);
+
+    if (finalizeError) {
+      console.error("Failed to update gas sponsorship record:", finalizeError);
+    }
 
     return NextResponse.json({ 
       success: true, 
@@ -114,6 +190,6 @@ export async function POST(req: Request) {
 
   } catch (err: any) {
     console.error("JIT Faucet error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

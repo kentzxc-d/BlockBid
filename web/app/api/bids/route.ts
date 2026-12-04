@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { verifyUser } from "@/lib/auth";
+import { verifyCommitBidTx } from "@/lib/chain-verify";
+import { actionRateLimiter } from "@/lib/rate-limit";
 import { BidSchema } from "@/lib/schemas";
 
 // Initialize Supabase client with the Service Role Key to bypass RLS
@@ -10,6 +12,23 @@ export async function POST(request: Request) {
   const verifiedUserId = await verifyUser(request);
   if (!verifiedUserId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (actionRateLimiter) {
+    const { success, limit, remaining, reset } = await actionRateLimiter.limit(`submit_bid_${verifiedUserId}`);
+    if (!success) {
+      return NextResponse.json(
+        { error: "Too many bid submissions. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            "X-RateLimit-Limit": limit.toString(),
+            "X-RateLimit-Remaining": remaining.toString(),
+            "X-RateLimit-Reset": reset.toString(),
+          },
+        }
+      );
+    }
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -26,12 +45,16 @@ export async function POST(request: Request) {
     // --- VERIFICATION CHECK ---
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('verification_status')
+      .select('verification_status, role, wallet_address')
       .eq('id', verifiedUserId)
       .single();
 
     if (profileError || !profile) {
       return NextResponse.json({ error: "Failed to verify supplier status." }, { status: 500 });
+    }
+
+    if (profile.role === 'banned') {
+      return NextResponse.json({ error: "Forbidden: Account is banned" }, { status: 403 });
     }
 
     if (profile.verification_status !== 'verified') {
@@ -53,7 +76,7 @@ export async function POST(request: Request) {
 
     const { data: projectData, error: projectFetchError } = await supabase
       .from('projects')
-      .select('id, status, requestor_id, title')
+      .select('id, status, requestor_id, title, deadline')
       .eq('id', project_id)
       .single();
 
@@ -61,8 +84,54 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
+    if (projectData.requestor_id === verifiedUserId) {
+      return NextResponse.json({ error: "Forbidden: Requestors cannot bid on their own project" }, { status: 403 });
+    }
+
     if (projectData.status !== 'open') {
       return NextResponse.json({ error: "Conflict: Project is not open for bidding" }, { status: 409 });
+    }
+
+    if (projectData.deadline) {
+      const deadlineMs = Date.parse(projectData.deadline);
+      if (Number.isFinite(deadlineMs) && Date.now() > deadlineMs) {
+        return NextResponse.json({ error: "Bidding deadline has passed" }, { status: 409 });
+      }
+    }
+
+    const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim();
+    if (contractAddress) {
+      if (!on_chain_hash || !/^0x[a-fA-F0-9]{64}$/.test(on_chain_hash)) {
+        return NextResponse.json({ error: "Valid on-chain transaction hash is required" }, { status: 400 });
+      }
+
+      const { data: existingHashBids, error: hashCheckError } = await supabase
+        .from("bids")
+        .select("id")
+        .eq("on_chain_hash", on_chain_hash)
+        .limit(1);
+
+      if (hashCheckError) {
+        throw hashCheckError;
+      }
+
+      if (existingHashBids && existingHashBids.length > 0) {
+        return NextResponse.json({ error: "Conflict: Transaction hash has already been used" }, { status: 409 });
+      }
+
+      const verification = await verifyCommitBidTx({
+        txHash: on_chain_hash,
+        expectedContract: contractAddress,
+        expectedProjectId: project_id,
+        expectedSupplierWallet: profile.wallet_address,
+      });
+
+      if (!verification.ok) {
+        return NextResponse.json(
+          { error: verification.error || "On-chain bid verification failed" },
+          { status: 400 }
+        );
+      }
     }
 
     // --- BID BOND LOGIC ---
@@ -129,7 +198,7 @@ export async function POST(request: Request) {
     
   } catch (err: any) {
     console.error("Bidding API Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to submit bid" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
@@ -137,6 +206,23 @@ export async function GET(request: Request) {
   const verifiedUserId = await verifyUser(request);
   if (!verifiedUserId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (actionRateLimiter) {
+    const { success, limit, remaining, reset } = await actionRateLimiter.limit(`submit_bid_${verifiedUserId}`);
+    if (!success) {
+      return NextResponse.json(
+        { error: "Too many bid submissions. Please try again later." },
+        {
+          status: 429,
+          headers: {
+            "X-RateLimit-Limit": limit.toString(),
+            "X-RateLimit-Remaining": remaining.toString(),
+            "X-RateLimit-Reset": reset.toString(),
+          },
+        }
+      );
+    }
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -148,11 +234,15 @@ export async function GET(request: Request) {
     const supplier_id = searchParams.get("supplier_id") || verifiedUserId;
 
     if (supplier_id !== verifiedUserId) {
-      const { data: callerProfile } = await supabase
+      const { data: callerProfile, error: callerProfileError } = await supabase
         .from("profiles")
         .select("role")
         .eq("id", verifiedUserId)
         .single();
+
+      if (callerProfileError) {
+        throw callerProfileError;
+      }
 
       if (callerProfile?.role !== "admin") {
         return NextResponse.json({ error: "Forbidden: Cannot view another supplier's bids" }, { status: 403 });
@@ -187,9 +277,12 @@ export async function GET(request: Request) {
       throw error;
     }
 
-    return NextResponse.json({ success: true, bids }, { status: 200 });
+    return NextResponse.json(
+      { success: true, bids },
+      { status: 200, headers: { "Cache-Control": "no-store, private" } }
+    );
   } catch (err: any) {
     console.error("Bids API Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to fetch bids" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

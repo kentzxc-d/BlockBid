@@ -33,10 +33,10 @@ export async function POST(
     }
 
     const params = await props.params;
-    const { supplier_id, project_title } = await req.json();
+    const { bid_id, supplier_id, project_title } = await req.json();
     const projectId = params.id;
     
-    if (!supplier_id || !projectId) {
+    if ((!bid_id && !supplier_id) || !projectId) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
@@ -51,8 +51,20 @@ export async function POST(
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    const { data: profile } = await supabase.from('profiles').select('role').eq('id', verifiedUserId).single();
-    
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', verifiedUserId)
+      .maybeSingle();
+
+    if (profileError) {
+      throw profileError;
+    }
+
+    if (profile?.role === 'banned') {
+      return NextResponse.json({ error: "Forbidden: Account is banned" }, { status: 403 });
+    }
+
     if (project.requestor_id !== verifiedUserId && profile?.role !== 'admin' && profile?.role !== 'ict_head') {
       return NextResponse.json({ error: "Forbidden: Not authorized to award this project" }, { status: 403 });
     }
@@ -61,15 +73,41 @@ export async function POST(
       return NextResponse.json({ error: "Conflict: Project has already been awarded or is not open" }, { status: 409 });
     }
 
-    const { data: winningBid, error: winningBidErr } = await supabase
-      .from('bids')
-      .select('id, on_chain_hash')
-      .eq('project_id', projectId)
-      .eq('supplier_id', supplier_id)
-      .single();
+    let resolvedSupplierId = supplier_id as string | undefined;
+    let winningBid: { id: string; supplier_id: string; on_chain_hash: string | null } | null = null;
 
-    if (winningBidErr || !winningBid) {
-      return NextResponse.json({ error: "Winning supplier has no bid for this project" }, { status: 404 });
+    if (bid_id) {
+      const { data: bidById, error: bidByIdErr } = await supabase
+        .from('bids')
+        .select('id, supplier_id, on_chain_hash')
+        .eq('id', bid_id)
+        .eq('project_id', projectId)
+        .single();
+
+      if (bidByIdErr || !bidById) {
+        return NextResponse.json({ error: "Winning bid not found for this project" }, { status: 404 });
+      }
+      if (resolvedSupplierId && bidById.supplier_id !== resolvedSupplierId) {
+        return NextResponse.json({ error: "bid_id does not match supplier_id" }, { status: 400 });
+      }
+      resolvedSupplierId = bidById.supplier_id;
+      winningBid = bidById;
+    } else {
+      const { data: bidBySupplier, error: bidBySupplierErr } = await supabase
+        .from('bids')
+        .select('id, supplier_id, on_chain_hash')
+        .eq('project_id', projectId)
+        .eq('supplier_id', resolvedSupplierId!)
+        .single();
+
+      if (bidBySupplierErr || !bidBySupplier) {
+        return NextResponse.json({ error: "Winning supplier has no bid for this project" }, { status: 404 });
+      }
+      winningBid = bidBySupplier;
+    }
+
+    if (!resolvedSupplierId) {
+      return NextResponse.json({ error: "Winning bid has no associated supplier" }, { status: 400 });
     }
 
     const awardLocks = getAwardLocks();
@@ -83,10 +121,10 @@ export async function POST(
     const rawAdminKey = process.env.ADMIN_PRIVATE_KEY;
     const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}` | undefined;
     const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL;
-    const hasValidAdminKey = Boolean(rawAdminKey && /^0x?[a-fA-F0-9]{64}$/.test(rawAdminKey));
+    const hasValidAdminKey = Boolean(rawAdminKey && /^(0x)?[a-fA-F0-9]{64}$/.test(rawAdminKey));
     let awardTxHash: string | null = null;
 
-    if (hasValidAdminKey && contractAddress && (rpcUrl || process.env.NODE_ENV !== 'test')) {
+    if (hasValidAdminKey && contractAddress) {
       try {
         const account = privateKeyToAccount(`0x${rawAdminKey!.replace(/^0x/, '')}`);
         const client = createWalletClient({
@@ -96,7 +134,7 @@ export async function POST(
         }).extend(publicActions);
         
         // Get supplier wallet address
-        const { data: profileData } = await supabase.from('profiles').select('wallet_address').eq('id', supplier_id).single();
+        const { data: profileData } = await supabase.from('profiles').select('wallet_address').eq('id', resolvedSupplierId).single();
         const realSupplierAddress = profileData?.wallet_address;
 
         if (realSupplierAddress) {
@@ -110,15 +148,19 @@ export async function POST(
             args: [projectId, realSupplierAddress as `0x${string}`, bidHash]
           });
           
-          await client.waitForTransactionReceipt({ hash });
+          const receipt = await client.waitForTransactionReceipt({ hash });
+          if (receipt.status !== "success") {
+            throw new Error("On-chain finalizeAward transaction reverted");
+          }
           awardTxHash = hash;
           console.log(`Blockchain award finalized. Tx Hash: ${hash}`);
         } else {
           console.error("Missing supplier wallet_address for blockchain tx.");
+          return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
         }
       } catch (blockchainErr: any) {
         console.error("Blockchain Award Failed:", blockchainErr);
-        return NextResponse.json({ error: "Blockchain transaction failed: " + blockchainErr.message }, { status: 500 });
+        return NextResponse.json({ error: "Blockchain transaction failed" }, { status: 502 });
       }
     }
     
@@ -128,7 +170,7 @@ export async function POST(
       .from('projects')
       .update({
         status: 'awarded',
-        awarded_supplier_id: supplier_id,
+        awarded_supplier_id: resolvedSupplierId,
         awarded_at: awardedAt,
         ...(awardTxHash ? { tx_hash: awardTxHash } : {})
       })
@@ -138,7 +180,7 @@ export async function POST(
       
     if (updateError) {
       console.error("Failed to update project status:", updateError);
-      return NextResponse.json({ error: updateError.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to update project status" }, { status: 500 });
     }
 
     if (!updatedProjects || updatedProjects.length === 0) {
@@ -149,8 +191,7 @@ export async function POST(
     const { error: bidUpdateError } = await supabase
       .from('bids')
       .update({ status: 'won' })
-      .eq('project_id', projectId)
-      .eq('supplier_id', supplier_id);
+      .eq('id', winningBid.id);
 
     if (bidUpdateError) console.error("Failed to update winning bid status:", bidUpdateError);
 
@@ -159,7 +200,7 @@ export async function POST(
       .from('bids')
       .update({ status: 'rejected' })
       .eq('project_id', projectId)
-      .neq('supplier_id', supplier_id);
+      .neq('id', winningBid.id);
       
     if (loserUpdateError) console.error("Failed to update losing bids:", loserUpdateError);
     
@@ -167,7 +208,7 @@ export async function POST(
     const { data: supplierProfile } = await supabase
       .from('profiles')
       .select('reputation_score, nickname')
-      .eq('id', supplier_id)
+      .eq('id', resolvedSupplierId)
       .single();
 
     if (supplierProfile) {
@@ -175,7 +216,7 @@ export async function POST(
       const { error: repUpdateError } = await supabase
         .from('profiles')
         .update({ reputation_score: newScore })
-        .eq('id', supplier_id);
+        .eq('id', resolvedSupplierId);
       if (repUpdateError) {
         console.error("Failed to update winning supplier reputation:", repUpdateError);
       }
@@ -185,7 +226,7 @@ export async function POST(
     const { error: notifError } = await supabase
       .from('notifications')
       .insert({
-        profile_id: supplier_id,
+        profile_id: resolvedSupplierId,
         type: 'award',
         title: '[ BID_AWARDED ]',
         message: `Congratulations! Your bid for "${project_title || 'a project'}" was selected as the winner.`,
@@ -201,7 +242,7 @@ export async function POST(
     });
   } catch (err: any) {
     console.error("Award API error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   } finally {
     if (acquiredLockForProject) {
       getAwardLocks().delete(acquiredLockForProject);

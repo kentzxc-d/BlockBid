@@ -76,18 +76,22 @@ export async function GET(
     // Keep bidder identities sealed until the bid is officially awarded
     const sanitizedBids = (bids || []).map((bid: any) => {
       if (bid.status === "won") return bid;
-      if (!bid.profiles) return bid;
-      const { nickname: _sealedNickname, ...restProfile } = bid.profiles;
+      const { supplier_id: _sealedSupplierId, ...restBid } = bid;
+      if (!restBid.profiles) return restBid;
+      const { nickname: _sealedNickname, ...restProfile } = restBid.profiles;
       return {
-        ...bid,
+        ...restBid,
         profiles: restProfile,
       };
     });
 
-    return NextResponse.json({ bids: sanitizedBids });
+    return NextResponse.json(
+      { bids: sanitizedBids },
+      { headers: { "Cache-Control": "no-store, private" } }
+    );
 
   } catch (err: any) {
     console.error("GET Bids API Error:", err);
-    return NextResponse.json({ error: err.message || "Failed to fetch bids" }, { status: 500 });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
