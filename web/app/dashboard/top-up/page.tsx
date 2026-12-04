@@ -13,6 +13,8 @@ function TopUpPageInner() {
   const initialAmount = parseInitialAmount(searchParams.get("amount"));
   const returnTo = sanitizeReturnTo(searchParams.get("returnTo"));
   const status = searchParams.get("status");
+  const intentId =
+    searchParams.get("intent") || searchParams.get("payment_intent_id");
 
   return (
     <EscrowTopUpCheckout
@@ -20,6 +22,7 @@ function TopUpPageInner() {
       returnTo={returnTo}
       walletAddress={user?.wallet?.address}
       initialStatus={status}
+      intentId={intentId}
       getAccessToken={getAccessToken}
     />
   );

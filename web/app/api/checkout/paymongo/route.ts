@@ -199,7 +199,7 @@ export async function POST(req: Request) {
     } catch {
       // Fallback to default origin
     }
-    const returnUrl = `${origin}/dashboard/top-up?status=success&intent=${encodeURIComponent(intentId)}&returnTo=${encodeURIComponent(safeReturnTo)}`;
+    const returnUrl = `${origin}/dashboard/top-up?status=return&intent=${encodeURIComponent(intentId)}&amount=${encodeURIComponent(String(amount))}&returnTo=${encodeURIComponent(safeReturnTo)}`;
 
     const attachRes = await fetch(
       `https://api.paymongo.com/v1/payment_intents/${encodeURIComponent(intentId)}/attach`,
@@ -234,6 +234,90 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error("Checkout API error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+const INTENT_ID_RE = /^pi_[A-Za-z0-9_]+$/;
+
+export async function GET(req: Request) {
+  const verifiedUserId = await verifyUser(req);
+  if (!verifiedUserId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  let intentId = "";
+  try {
+    intentId = (new URL(req.url).searchParams.get("intent") || "").trim();
+  } catch {
+    return NextResponse.json({ error: "Invalid request URL" }, { status: 400 });
+  }
+
+  if (!INTENT_ID_RE.test(intentId)) {
+    return NextResponse.json({ error: "Invalid payment intent ID" }, { status: 400 });
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const supabaseKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    "";
+  const supabase = createClient(supabaseUrl, supabaseKey);
+
+  try {
+    if (await isUserBanned(supabase, verifiedUserId)) {
+      return NextResponse.json({ error: "Forbidden: Account is banned" }, { status: 403 });
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("wallet_address")
+      .eq("id", verifiedUserId)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("Supabase profile lookup error:", profileError);
+      return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    }
+
+    if (!profile?.wallet_address) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const paymongoSecretKey = process.env.PAYMONGO_SECRET_KEY;
+    if (!paymongoSecretKey) {
+      return NextResponse.json({ error: "Payment gateway not configured" }, { status: 503 });
+    }
+
+    const paymongoAuth = Buffer.from(`${paymongoSecretKey}:`).toString("base64");
+    const intentRes = await fetch(
+      `https://api.paymongo.com/v1/payment_intents/${encodeURIComponent(intentId)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Basic ${paymongoAuth}`,
+        },
+      },
+    );
+
+    const intentData = await intentRes.json();
+    if (!intentRes.ok || !intentData?.data?.attributes) {
+      console.error("PayMongo Payment Intent lookup error:", intentData);
+      return NextResponse.json({ error: "Payment gateway error" }, { status: 502 });
+    }
+
+    const intentOwner = String(intentData.data.attributes.metadata?.user_address || "");
+    if (!intentOwner || intentOwner.toLowerCase() !== profile.wallet_address.toLowerCase()) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    return NextResponse.json({
+      intentId,
+      status: String(intentData.data.attributes.status || "unknown"),
+    });
+  } catch (error) {
+    console.error("Checkout status GET error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

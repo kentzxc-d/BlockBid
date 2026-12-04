@@ -26,6 +26,7 @@ interface EscrowTopUpCheckoutProps {
   walletAddress?: string;
   previewMode?: boolean;
   initialStatus?: string | null;
+  intentId?: string | null;
   getAccessToken?: () => Promise<string | null>;
   externalCardPreset?: { number: string; expiry: string; cvc: string } | null;
 }
@@ -50,6 +51,7 @@ export default function EscrowTopUpCheckout({
   walletAddress,
   previewMode = false,
   initialStatus = null,
+  intentId = null,
   getAccessToken,
   externalCardPreset = null,
 }: EscrowTopUpCheckoutProps) {
@@ -76,12 +78,68 @@ export default function EscrowTopUpCheckout({
   const [postalCode, setPostalCode] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(
-    initialStatus === "success"
-      ? "Payment received. Your PHPB escrow tokens are being minted to your wallet."
+  const [isVerifyingReturn, setIsVerifyingReturn] = useState(
+    !previewMode && initialStatus === "return" && Boolean(intentId),
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    initialStatus === "failed"
+      ? "Payment was not completed or was cancelled. Please try again."
       : null,
   );
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (previewMode || initialStatus !== "return" || !intentId || !getAccessToken) {
+      return;
+    }
+
+    let cancelled = false;
+    setIsVerifyingReturn(true);
+
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token || cancelled) return;
+        const res = await fetch(
+          `/api/checkout/paymongo?intent=${encodeURIComponent(intentId)}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        );
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (res.ok && data.status === "succeeded") {
+          setSuccessMsg(
+            "Payment confirmed! Your PHPB escrow tokens are being minted to your wallet.",
+          );
+          setErrorMsg(null);
+        } else if (res.ok && data.status === "processing") {
+          setSuccessMsg(
+            "Payment is being verified by PayMongo. Your PHPB balance will update shortly.",
+          );
+          setErrorMsg(null);
+        } else {
+          setErrorMsg(
+            "Payment was not completed or was cancelled. You can retry with the pre-filled amount below.",
+          );
+          setSuccessMsg(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setErrorMsg(
+            "Could not verify payment status. Please check your wallet balance before retrying.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsVerifyingReturn(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [previewMode, initialStatus, intentId, getAccessToken]);
 
   useEffect(() => {
     if (initialAmount && Number.isFinite(initialAmount)) {
@@ -611,6 +669,15 @@ export default function EscrowTopUpCheckout({
                 </span>
               </div>
             </div>
+
+            {isVerifyingReturn && (
+              <div
+                role="status"
+                className="rounded-lg border border-slate-200 bg-background px-3.5 py-2.5 text-xs font-medium text-text-muted"
+              >
+                Verifying payment status with PayMongo...
+              </div>
+            )}
 
             {errorMsg && (
               <div

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as paymongoWebhook } from "@/app/api/webhooks/paymongo/route";
-import { POST as paymongoCheckout } from "@/app/api/checkout/paymongo/route";
+import { GET as paymongoCheckoutStatus, POST as paymongoCheckout } from "@/app/api/checkout/paymongo/route";
 import { verifyPaymongoSignature } from "@/lib/paymongo-webhook";
 import {
   buildJsonRequest,
@@ -591,6 +591,100 @@ describe("Security: PayMongo Webhook & Checkout Hardening", () => {
       const badSig = signPaymongoPayload(badMetaBody, TEST_WEBHOOK_SECRET);
       const badRes = await paymongoWebhook(buildWebhookRequest(badMetaBody, badSig));
       expect(badRes.status).toBe(400);
+    });
+
+    it("uses status=return with preserved amount in return_url and verifies intent status via authenticated GET", async () => {
+      process.env.PAYMONGO_SECRET_KEY = "sk_test_dummy_key";
+      const realFetch = globalThis.fetch;
+      let capturedReturnUrl = "";
+
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === "https://api.paymongo.com/v1/payment_intents") {
+          return new Response(
+            JSON.stringify({ data: { id: "pi_verify_001", attributes: { status: "awaiting_payment_method" } } }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "https://api.paymongo.com/v1/payment_methods") {
+          return new Response(
+            JSON.stringify({ data: { id: "pm_gcash_verify" } }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "https://api.paymongo.com/v1/payment_intents/pi_verify_001/attach") {
+          const body = JSON.parse(String(init?.body || "{}"));
+          capturedReturnUrl = body?.data?.attributes?.return_url || "";
+          return new Response(
+            JSON.stringify({
+              data: {
+                id: "pi_verify_001",
+                attributes: {
+                  status: "awaiting_next_action",
+                  next_action: { redirect: { url: "https://gcash.paymongo.com/approve/verify" } },
+                },
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "https://api.paymongo.com/v1/payment_intents/pi_verify_001") {
+          return new Response(
+            JSON.stringify({
+              data: {
+                id: "pi_verify_001",
+                attributes: {
+                  status: "awaiting_payment_method",
+                  metadata: {
+                    user_address: PERSONA_BY_CODE["SUP-001"].wallet_address,
+                    phpb_amount: "5000",
+                  },
+                },
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return realFetch(input, init);
+      });
+
+      const postRes = await paymongoCheckout(
+        buildJsonRequest("/api/checkout/paymongo", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            amount: 5000,
+            userAddress: PERSONA_BY_CODE["SUP-001"].wallet_address,
+            method: "gcash",
+            returnTo: "/dashboard/acquisitions/proj-9/bid",
+          },
+        }),
+      );
+      expect(postRes.status).toBe(200);
+      expect(capturedReturnUrl).toContain("status=return");
+      expect(capturedReturnUrl).not.toContain("status=success");
+      expect(capturedReturnUrl).toContain("amount=5000");
+
+      const unauthGet = await paymongoCheckoutStatus(
+        new Request("http://127.0.0.1:3000/api/checkout/paymongo?intent=pi_verify_001"),
+      );
+      expect(unauthGet.status).toBe(401);
+
+      const otherUserGet = await paymongoCheckoutStatus(
+        new Request("http://127.0.0.1:3000/api/checkout/paymongo?intent=pi_verify_001", {
+          headers: { Authorization: "Bearer token-sup-002" },
+        }),
+      );
+      expect(otherUserGet.status).toBe(403);
+
+      const ownerGet = await paymongoCheckoutStatus(
+        new Request("http://127.0.0.1:3000/api/checkout/paymongo?intent=pi_verify_001", {
+          headers: { Authorization: "Bearer token-sup-001" },
+        }),
+      );
+      expect(ownerGet.status).toBe(200);
+      const ownerJson = await ownerGet.json();
+      expect(ownerJson.status).toBe("awaiting_payment_method");
     });
   });
 });
