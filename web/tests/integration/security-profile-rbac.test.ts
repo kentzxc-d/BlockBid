@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GET as getProfile, PATCH as patchProfile, POST as postProfile } from "@/app/api/user/profile/route";
 import { POST as createAcquisition } from "@/app/api/acquisitions/route";
+import { isUserBanned, privy } from "@/lib/auth";
 import {
   buildJsonRequest,
   createTestSupabaseClient,
   getTable,
   PERSONA_BY_CODE,
+  setFault,
 } from "../helpers/api-test-client";
 
 describe("Security: Profile RBAC & Mass-Assignment", () => {
@@ -206,5 +208,109 @@ describe("Security: Profile RBAC & Mass-Assignment", () => {
       }),
     );
     expect(res.status).toBe(403);
+  });
+
+  it("enforces Privy linked-wallet ownership on both POST and PATCH /api/user/profile", async () => {
+    const linkedWallet = PERSONA_BY_CODE["SUP-001"].wallet_address;
+    const mismatchedWallet = "0x000000000000000000000000000000000000dEaD";
+    const getUserSpy = vi.spyOn(privy, "getUser").mockResolvedValue({
+      id: PERSONA_BY_CODE["SUP-001"].id,
+      linkedAccounts: [{ type: "wallet", address: linkedWallet }],
+    } as any);
+
+    try {
+      const postMismatch = await postProfile(
+        buildJsonRequest("/api/user/profile", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            id: PERSONA_BY_CODE["SUP-001"].id,
+            role: "supplier",
+            wallet_address: mismatchedWallet,
+          },
+        }),
+      );
+      expect(postMismatch.status).toBe(403);
+
+      const patchMismatch = await patchProfile(
+        buildJsonRequest("/api/user/profile", {
+          method: "PATCH",
+          token: "token-sup-001",
+          body: {
+            id: PERSONA_BY_CODE["SUP-001"].id,
+            wallet_address: mismatchedWallet,
+          },
+        }),
+      );
+      expect(patchMismatch.status).toBe(403);
+
+      const postMatch = await postProfile(
+        buildJsonRequest("/api/user/profile", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            id: PERSONA_BY_CODE["SUP-001"].id,
+            role: "supplier",
+            wallet_address: linkedWallet.toLowerCase(),
+          },
+        }),
+      );
+      expect(postMatch.status).toBe(200);
+
+      const patchMatch = await patchProfile(
+        buildJsonRequest("/api/user/profile", {
+          method: "PATCH",
+          token: "token-sup-001",
+          body: {
+            id: PERSONA_BY_CODE["SUP-001"].id,
+            wallet_address: linkedWallet,
+          },
+        }),
+      );
+      expect(patchMatch.status).toBe(200);
+    } finally {
+      getUserSpy.mockRestore();
+    }
+  });
+
+  it("fails closed when isUserBanned encounters a Supabase query error", async () => {
+    const supabase = createTestSupabaseClient();
+    setFault({
+      method: "GET",
+      table: "profiles",
+      status: 500,
+      message: "Injected profiles query failure",
+      once: true,
+    });
+
+    try {
+      await expect(isUserBanned(supabase, PERSONA_BY_CODE["SUP-001"].id)).rejects.toBeTruthy();
+    } finally {
+      setFault(null);
+    }
+
+    setFault({
+      method: "GET",
+      table: "profiles",
+      status: 500,
+      message: "Injected profiles query failure",
+      once: true,
+    });
+
+    try {
+      const res = await patchProfile(
+        buildJsonRequest("/api/user/profile", {
+          method: "PATCH",
+          token: "token-sup-001",
+          body: {
+            id: PERSONA_BY_CODE["SUP-001"].id,
+            nickname: "Should Fail Closed",
+          },
+        }),
+      );
+      expect(res.status).toBe(500);
+    } finally {
+      setFault(null);
+    }
   });
 });

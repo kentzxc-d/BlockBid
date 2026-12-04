@@ -36,11 +36,13 @@ export async function verifyUser(req: Request): Promise<string | null> {
  * Checks whether a user's profile has been marked as banned.
  */
 export async function isUserBanned(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('profiles')
     .select('role')
     .eq('id', userId)
     .maybeSingle();
+
+  if (error) throw error;
 
   return data?.role === 'banned';
 }

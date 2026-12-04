@@ -21,6 +21,34 @@ function createServiceClient() {
   return createClient(supabaseUrl, supabaseKey);
 }
 
+async function verifyLinkedWallet(
+  userId: string,
+  walletAddress: string | null | undefined,
+): Promise<NextResponse | null> {
+  if (!walletAddress || !/^0x/i.test(walletAddress)) {
+    return null;
+  }
+
+  const privyUser = await privy.getUser(userId);
+  const linkedWallets = (privyUser?.linkedAccounts ?? []).filter(
+    (acc: any) => acc.type === "wallet" && typeof acc.address === "string",
+  );
+  if (linkedWallets.length > 0) {
+    const normalizedTarget = walletAddress.toLowerCase();
+    const matchesLinked = linkedWallets.some(
+      (acc: any) => acc.address.toLowerCase() === normalizedTarget,
+    );
+    if (!matchesLinked) {
+      return NextResponse.json(
+        { error: "Forbidden: Wallet address is not linked to your account" },
+        { status: 403 },
+      );
+    }
+  }
+
+  return null;
+}
+
 export async function POST(req: Request) {
   const verifiedUserId = await verifyUser(req);
   if (!verifiedUserId) {
@@ -46,6 +74,9 @@ export async function POST(req: Request) {
     if (id !== verifiedUserId) {
       return NextResponse.json({ error: "Forbidden: Cannot update another user's profile" }, { status: 403 });
     }
+
+    const walletRejection = await verifyLinkedWallet(verifiedUserId, wallet_address);
+    if (walletRejection) return walletRejection;
 
     const { data: existingProfile, error: existingError } = await supabase
       .from('profiles')
@@ -117,24 +148,8 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Forbidden: Cannot update another user's profile" }, { status: 403 });
     }
 
-    if (safeUpdates.wallet_address && /^0x/i.test(safeUpdates.wallet_address)) {
-      const privyUser = await privy.getUser(verifiedUserId);
-      const linkedWallets = (privyUser?.linkedAccounts ?? []).filter(
-        (acc: any) => acc.type === "wallet" && typeof acc.address === "string",
-      );
-      if (linkedWallets.length > 0) {
-        const normalizedTarget = safeUpdates.wallet_address.toLowerCase();
-        const matchesLinked = linkedWallets.some(
-          (acc: any) => acc.address.toLowerCase() === normalizedTarget,
-        );
-        if (!matchesLinked) {
-          return NextResponse.json(
-            { error: "Forbidden: Wallet address is not linked to your account" },
-            { status: 403 },
-          );
-        }
-      }
-    }
+    const walletRejection = await verifyLinkedWallet(verifiedUserId, safeUpdates.wallet_address);
+    if (walletRejection) return walletRejection;
 
     const { data, error } = await supabase
       .from('profiles')
