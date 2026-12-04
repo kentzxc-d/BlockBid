@@ -42,6 +42,25 @@ export const BlockBidABI = [
         "type": "string"
       },
       {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "timestamp",
+        "type": "uint256"
+      }
+    ],
+    "name": "AcquisitionCancelled",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "acquisitionId",
+        "type": "string"
+      },
+      {
         "indexed": true,
         "internalType": "address",
         "name": "supplier",
@@ -176,6 +195,45 @@ export const BlockBidABI = [
     "type": "event"
   },
   {
+    "inputs": [],
+    "name": "MAX_AUTO_REFUND_BIDDERS",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "MAX_REFUND_LOCK_DURATION",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "MIN_REFUND_LOCK_DURATION",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "string",
@@ -231,6 +289,25 @@ export const BlockBidABI = [
         "type": "string"
       }
     ],
+    "name": "acquisitionCancelled",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      }
+    ],
     "name": "acquisitionWinners",
     "outputs": [
       {
@@ -259,6 +336,32 @@ export const BlockBidABI = [
       }
     ],
     "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "_acquisitionId",
+        "type": "string"
+      }
+    ],
+    "name": "cancelAcquisition",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "_acquisitionId",
+        "type": "string"
+      }
+    ],
+    "name": "claimLoserRefund",
+    "outputs": [],
+    "stateMutability": "nonpayable",
     "type": "function"
   },
   {
@@ -402,6 +505,19 @@ export const BlockBidABI = [
   },
   {
     "inputs": [],
+    "name": "minBondAmount",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "owner",
     "outputs": [
       {
@@ -442,6 +558,19 @@ export const BlockBidABI = [
   {
     "inputs": [],
     "name": "renounceOwnership",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "_minBondAmount",
+        "type": "uint256"
+      }
+    ],
+    "name": "setMinBondAmount",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
