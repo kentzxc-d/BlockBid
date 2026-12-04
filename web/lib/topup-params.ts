@@ -74,3 +74,9 @@ export function isCardDetailsComplete(
 
   return true;
 }
+
+export function isDevPreviewAllowed(
+  nodeEnv: string | undefined = process.env.NODE_ENV,
+): boolean {
+  return nodeEnv !== "production";
+}
