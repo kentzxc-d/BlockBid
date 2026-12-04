@@ -1,0 +1,34 @@
+"use client";
+
+import React, { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { usePrivy } from "@privy-io/react-auth";
+import EscrowTopUpCheckout from "@/components/payments/EscrowTopUpCheckout";
+import { parseInitialAmount, sanitizeReturnTo } from "@/lib/topup-params";
+
+function TopUpPageInner() {
+  const searchParams = useSearchParams();
+  const { user, getAccessToken } = usePrivy();
+
+  const initialAmount = parseInitialAmount(searchParams.get("amount"));
+  const returnTo = sanitizeReturnTo(searchParams.get("returnTo"));
+  const status = searchParams.get("status");
+
+  return (
+    <EscrowTopUpCheckout
+      initialAmount={initialAmount}
+      returnTo={returnTo}
+      walletAddress={user?.wallet?.address}
+      initialStatus={status}
+      getAccessToken={getAccessToken}
+    />
+  );
+}
+
+export default function DashboardTopUpPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
+      <TopUpPageInner />
+    </Suspense>
+  );
+}

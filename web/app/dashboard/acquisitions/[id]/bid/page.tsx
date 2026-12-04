@@ -15,6 +15,8 @@ import {
   ExclamationTriangleIcon
 } from "@heroicons/react/24/outline";
 import { useProfile } from "@/contexts/ProfileContext";
+import InsufficientFundsModal from "@/components/InsufficientFundsModal";
+import { computeBidBondShortfall } from "@/lib/topup-params";
 
 type FieldData = {
   id: string; // matches project_criteria.id
@@ -38,6 +40,7 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
   const [txHash, setTxHash] = useState<string | null>(null);
   const [enhancingFieldId, setEnhancingFieldId] = useState<string | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [showInsufficientModal, setShowInsufficientModal] = useState(false);
   const [onChainBalance, setOnChainBalance] = useState<number>(0);
   const [isRequestingGas, setIsRequestingGas] = useState(false);
 
@@ -98,7 +101,7 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
     };
 
     fetchBalance();
-  }, [wallets, showConfirmModal]);
+  }, [wallets, showConfirmModal, showInsufficientModal]);
 
   const handleFieldChange = (id: string, value: string) => {
     setFields(fields.map(f => f.id === id ? { ...f, value } : f));
@@ -131,7 +134,12 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
 
   const handlePreSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !project) return;
+    const shortfall = computeBidBondShortfall(project.budget, onChainBalance);
+    if (shortfall > 0) {
+      setShowInsufficientModal(true);
+      return;
+    }
     setShowConfirmModal(true);
   };
 
@@ -397,6 +405,17 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
       </div>
 
       {/* Confirmation Modal */}
+      {project && (
+        <InsufficientFundsModal
+          isOpen={showInsufficientModal}
+          projectTitle={project.title}
+          requiredBond={project.budget * 0.01}
+          currentBalance={onChainBalance}
+          topUpHref={`/dashboard/top-up?amount=${computeBidBondShortfall(project.budget, onChainBalance)}&returnTo=${encodeURIComponent(`/dashboard/acquisitions/${params.id}/bid`)}`}
+          onClose={() => setShowInsufficientModal(false)}
+        />
+      )}
+
       {showConfirmModal && project && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
           <div className="bg-surface rounded-md w-full max-w-md border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
