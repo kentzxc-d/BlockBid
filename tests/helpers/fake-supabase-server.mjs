@@ -16,6 +16,9 @@ const EMPTY_TABLES = [
   'price_proposals',
   'verification_documents',
   'gas_sponsorships',
+  'processed_payment_webhooks',
+  'audit_logs',
+  'withdrawal_requests',
 ];
 
 const TABLES_WITHOUT_AUTO_UUID = new Set(['profiles']);
@@ -27,12 +30,15 @@ const TABLE_DEFAULTS = {
   notifications: () => ({ is_read: false }),
   price_references: () => ({ last_updated: new Date().toISOString() }),
   price_proposals: () => ({ status: 'pending' }),
+  withdrawal_requests: () => ({ status: 'pending_review' }),
+  audit_logs: () => ({ metadata: {} }),
 };
 
 const UNIQUE_CONSTRAINTS = {
   bids: [{ cols: ['project_id', 'supplier_id'], name: 'bids_project_id_supplier_id_key' }],
   categories: [{ cols: ['name'], name: 'categories_name_key' }],
   price_references: [{ cols: ['category_id', 'item_name'], name: 'price_references_category_id_item_name_key' }],
+  processed_payment_webhooks: [{ cols: ['event_id'], name: 'processed_payment_webhooks_event_id_key' }],
 };
 
 const RELATIONS = {
