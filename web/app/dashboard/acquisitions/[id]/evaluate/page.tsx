@@ -44,6 +44,7 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
   const [isInitializing, setIsInitializing] = useState(true);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
   
   const [revealedBidder, setRevealedBidder] = useState<string | null>(null);
   const [revealedWinnerName, setRevealedWinnerName] = useState<string | null>(null);
@@ -63,6 +64,7 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
 
     const fetchData = async () => {
       setIsInitializing(true);
+      setAiError(null);
       try {
         if (!authenticated || !profile) {
           throw new Error("ACCESS_DENIED: Unauthorized. Please sign in as the project requestor.");
@@ -144,31 +146,44 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
         // If there are unevaluated bids, run AI on them
         if (unevaluatedBids.length > 0) {
           setIsEvaluating(true);
-          const token = await getAccessToken();
-          const aiRes = await fetch(`/api/evaluate-bids`, {
-            method: 'POST',
-            headers: { 
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({
-              criteria: projData.project.criteria.map((c:any) => ({ name: c.name, weight: c.weight_percentage })),
-              bids: unevaluatedBids,
-              procurementDetails: {
-                title: projData.project.title,
-                description: projData.project.description,
-                budget: projData.project.budget || "Not specified"
-              }
-            })
-          });
+          let aiEvaluations: BidEvaluation[] = [];
+          try {
+            const token = await getAccessToken();
+            const aiRes = await fetch(`/api/evaluate-bids`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                criteria: projData.project.criteria.map((c:any) => ({ name: c.name, weight: c.weight_percentage })),
+                bids: unevaluatedBids,
+                procurementDetails: {
+                  title: projData.project.title,
+                  description: projData.project.description,
+                  budget: projData.project.budget || "Not specified"
+                }
+              })
+            });
 
-          if (!aiRes.ok) {
-            const errData = await aiRes.json();
-            throw new Error(errData.error || "AI Evaluation failed");
+            if (!aiRes.ok) {
+              throw new Error("AI evaluation unavailable");
+            }
+
+            const aiData = await aiRes.json();
+            aiEvaluations = Array.isArray(aiData.evaluations) ? aiData.evaluations : [];
+          } catch (aiErr) {
+            console.warn("AI evaluation fallback activated:", aiErr);
+            setAiError("AI evaluation is temporarily unavailable. You can inspect all raw proposals below and award manually.");
+            aiEvaluations = unevaluatedBids.map((b: any) => ({
+              bidId: b.bidId,
+              scores: [],
+              totalScore: 0,
+              aiSummary: "AI evaluation unavailable — review the submitted proposal details below to evaluate manually."
+            }));
           }
 
-          const aiData = await aiRes.json();
-          let finalEvals = [...existingEvals, ...aiData.evaluations];
+          let finalEvals = [...existingEvals, ...aiEvaluations];
           finalEvals.sort((a, b) => b.totalScore - a.totalScore);
           
           if (projData.project.status === 'awarded' || projData.project.status === 'closed') {
@@ -317,6 +332,33 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
         </p>
       </div>
 
+      {aiError && (
+        <div
+          role="alert"
+          className="mb-6 p-4 bg-amber-500/10 border border-amber-500/40 rounded-md flex items-start justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <ExclamationCircleIcon className="w-5 h-5 text-amber-500 shrink-0 mt-0.5 stroke-2" />
+            <div>
+              <p className="font-mono text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest mb-1">
+                [ AI_EVALUATION_FALLBACK_MODE ]
+              </p>
+              <p className="text-xs font-mono text-text-main leading-relaxed">
+                {aiError}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAiError(null)}
+            aria-label="Dismiss AI warning"
+            className="text-text-muted hover:text-text-main transition-colors p-1 shrink-0"
+          >
+            <XMarkIcon className="w-4 h-4 stroke-2" />
+          </button>
+        </div>
+      )}
+
       {isEvaluating ? (
         // Loading State
         <div className="bg-surface rounded-md p-12 border border-border shadow-sm flex flex-col items-center justify-center text-center">
@@ -419,7 +461,7 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
                                 <div className="h-1.5 w-full bg-background mb-3 flex rounded-full overflow-hidden">
                                   <div 
                                     className="h-full bg-primary transition-all duration-500" 
-                                    style={{ width: `${(score.scoreAchieved / score.maxWeight) * 100}%` }}
+                                    style={{ width: `${score.maxWeight > 0 ? Math.min(100, (score.scoreAchieved / score.maxWeight) * 100) : 0}%` }}
                                   />
                                 </div>
                                 <p className="text-xs text-text-muted font-mono uppercase tracking-widest leading-relaxed">
