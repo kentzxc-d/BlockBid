@@ -10,7 +10,7 @@ const cspReportOnly = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.supabase.co https://*.privy.io",
   "font-src 'self' data:",
-  "connect-src 'self' https://auth.privy.io https://*.privy.io https://*.supabase.co wss://*.supabase.co https://*.polygon.technology https://polygon-amoy-bor-rpc.publicnode.com",
+  "connect-src 'self' https://api.paymongo.com https://auth.privy.io https://*.privy.io https://*.supabase.co wss://*.supabase.co https://*.polygon.technology https://polygon-amoy-bor-rpc.publicnode.com",
   "frame-src 'self' https://auth.privy.io https://*.privy.io",
   "frame-ancestors 'none'",
   "object-src 'none'",

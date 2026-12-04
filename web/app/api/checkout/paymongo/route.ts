@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { isUserBanned, verifyUser } from "@/lib/auth";
 import { actionRateLimiter } from "@/lib/rate-limit";
 import { CheckoutSchema } from "@/lib/schemas";
+import { computeTopUpBreakdown, sanitizeReturnTo } from "@/lib/topup-params";
 
 export const dynamic = "force-dynamic";
 
@@ -54,25 +55,29 @@ export async function POST(req: Request) {
     }
 
     const parseResult = CheckoutSchema.safeParse(rawBody);
-    if (
-      !parseResult.success ||
-      !Number.isFinite(parseResult.data.amount) ||
-      parseResult.data.amount < 100
-    ) {
+    if (!parseResult.success) {
       return NextResponse.json(
         {
           error:
-            "Minimum amount is 100 PHP and a valid Ethereum wallet address is required",
+            "Minimum amount is 100 PHP and a valid payment payload with your Ethereum wallet address is required",
         },
         { status: 400 },
       );
     }
 
-    const { amount, userAddress } = parseResult.data;
+    const { amount, userAddress, method, paymentMethodId, returnTo } =
+      parseResult.data;
+
+    if (method === "card" && !paymentMethodId) {
+      return NextResponse.json(
+        { error: "A valid tokenized paymentMethodId is required for card payments" },
+        { status: 400 },
+      );
+    }
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("wallet_address")
+      .select("wallet_address, nickname")
       .eq("id", verifiedUserId)
       .maybeSingle();
 
@@ -91,9 +96,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const platformFee = amount * 0.025;
-    const totalAmountToPay = Math.round(amount + platformFee);
-    const amountInCentavos = totalAmountToPay * 100;
+    const { amountCentavos } = computeTopUpBreakdown(amount);
+    const safeReturnTo = sanitizeReturnTo(returnTo);
     const externalId = `${userAddress}|${amount}`;
 
     const paymongoSecretKey = process.env.PAYMONGO_SECRET_KEY;
@@ -107,33 +111,127 @@ export async function POST(req: Request) {
     }
 
     const paymongoAuth = Buffer.from(`${paymongoSecretKey}:`).toString("base64");
+    const paymongoHeaders = {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Basic ${paymongoAuth}`,
+    };
 
-    const response = await fetch("https://api.paymongo.com/v1/links", {
+    // Legacy path when no payment method is specified (preserves existing Links callers/tests)
+    if (!method) {
+      const response = await fetch("https://api.paymongo.com/v1/links", {
+        method: "POST",
+        headers: paymongoHeaders,
+        body: JSON.stringify({
+          data: {
+            attributes: {
+              amount: amountCentavos,
+              description: `BlockBid Token Escrow Deposit (₱${amount} + 2.5% Processing Fee)`,
+              remarks: externalId,
+            },
+          },
+        }),
+      });
+
+      const data = await response.json();
+      if (response.ok && data?.data?.attributes?.checkout_url) {
+        return NextResponse.json({ url: data.data.attributes.checkout_url });
+      }
+
+      console.error("PayMongo API returned error:", data);
+      return NextResponse.json({ error: "Payment gateway error" }, { status: 502 });
+    }
+
+    // PayMongo Payment Intents flow (Card client-tokenized & GCash redirect)
+    const intentRes = await fetch("https://api.paymongo.com/v1/payment_intents", {
       method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Authorization: `Basic ${paymongoAuth}`,
-      },
+      headers: paymongoHeaders,
       body: JSON.stringify({
         data: {
           attributes: {
-            amount: amountInCentavos,
-            description: `BlockBid Token Escrow Deposit (₱${amount} + 2.5% Fee)`,
-            remarks: externalId,
+            amount: amountCentavos,
+            payment_method_allowed: [method],
+            currency: "PHP",
+            description: `BlockBid Escrow Top-Up (₱${amount} PHPB + 2.5% Processing Fee)`,
+            metadata: {
+              user_address: userAddress,
+              phpb_amount: String(amount),
+            },
           },
         },
       }),
     });
 
-    const data = await response.json();
-
-    if (response.ok && data?.data?.attributes?.checkout_url) {
-      return NextResponse.json({ url: data.data.attributes.checkout_url });
+    const intentData = await intentRes.json();
+    const intentId: string | undefined = intentData?.data?.id;
+    if (!intentRes.ok || !intentId) {
+      console.error("PayMongo Payment Intent creation error:", intentData);
+      return NextResponse.json({ error: "Payment gateway error" }, { status: 502 });
     }
 
-    console.error("PayMongo API returned error:", data);
-    return NextResponse.json({ error: "Payment gateway error" }, { status: 502 });
+    let resolvedPaymentMethodId = paymentMethodId;
+    if (method === "gcash") {
+      const pmRes = await fetch("https://api.paymongo.com/v1/payment_methods", {
+        method: "POST",
+        headers: paymongoHeaders,
+        body: JSON.stringify({
+          data: {
+            attributes: {
+              type: "gcash",
+              billing: {
+                name: profile.nickname || "BlockBid User",
+              },
+            },
+          },
+        }),
+      });
+      const pmData = await pmRes.json();
+      resolvedPaymentMethodId = pmData?.data?.id;
+      if (!pmRes.ok || !resolvedPaymentMethodId) {
+        console.error("PayMongo GCash payment method creation error:", pmData);
+        return NextResponse.json({ error: "Payment gateway error" }, { status: 502 });
+      }
+    }
+
+    let origin = "http://localhost:3000";
+    try {
+      origin = new URL(req.url).origin;
+    } catch {
+      // Fallback to default origin
+    }
+    const returnUrl = `${origin}/dashboard/top-up?status=success&intent=${encodeURIComponent(intentId)}&returnTo=${encodeURIComponent(safeReturnTo)}`;
+
+    const attachRes = await fetch(
+      `https://api.paymongo.com/v1/payment_intents/${encodeURIComponent(intentId)}/attach`,
+      {
+        method: "POST",
+        headers: paymongoHeaders,
+        body: JSON.stringify({
+          data: {
+            attributes: {
+              payment_method: resolvedPaymentMethodId,
+              return_url: returnUrl,
+            },
+          },
+        }),
+      },
+    );
+
+    const attachData = await attachRes.json();
+    if (!attachRes.ok || !attachData?.data?.attributes) {
+      console.error("PayMongo Payment Intent attach error:", attachData);
+      return NextResponse.json({ error: "Payment gateway error" }, { status: 502 });
+    }
+
+    const intentStatus = String(attachData.data.attributes.status || "");
+    const redirectUrl: string | null =
+      attachData.data.attributes.next_action?.redirect?.url ?? null;
+
+    return NextResponse.json({
+      status: intentStatus,
+      url: redirectUrl,
+      intentId,
+    });
   } catch (error) {
     console.error("Checkout API error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

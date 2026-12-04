@@ -20,6 +20,10 @@ interface PaymongoWebhookPayload {
         attributes?: {
           amount?: number;
           remarks?: string | null;
+          metadata?: {
+            user_address?: string;
+            phpb_amount?: string | number;
+          } | null;
         };
       };
     };
@@ -58,7 +62,7 @@ export async function POST(req: Request) {
 
     const eventType = body?.data?.attributes?.type;
 
-    if (eventType === "link.payment.paid") {
+    if (eventType === "link.payment.paid" || eventType === "payment.paid") {
       const resourceData = body?.data?.attributes?.data;
       const eventId = String(body?.data?.id || resourceData?.id || "").trim();
       if (!eventId) {
@@ -70,29 +74,40 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Invalid payment amount" }, { status: 400 });
       }
 
-      const rawRemarks =
-        typeof resourceData?.attributes?.remarks === "string"
-          ? resourceData.attributes.remarks.trim()
-          : "";
-      let userWalletAddress = rawRemarks;
+      let userWalletAddress = "";
       let amountToMint = amountPaid;
 
-      if (rawRemarks.includes("|")) {
-        const parts = rawRemarks.split("|");
-        userWalletAddress = parts[0].trim();
-        amountToMint = Number(parts[1]);
+      if (eventType === "payment.paid") {
+        const meta = resourceData?.attributes?.metadata;
+        userWalletAddress =
+          typeof meta?.user_address === "string" ? meta.user_address.trim() : "";
+        amountToMint =
+          meta?.phpb_amount !== undefined && meta?.phpb_amount !== null
+            ? Number(meta.phpb_amount)
+            : amountPaid;
+      } else {
+        const rawRemarks =
+          typeof resourceData?.attributes?.remarks === "string"
+            ? resourceData.attributes.remarks.trim()
+            : "";
+        userWalletAddress = rawRemarks;
+        if (rawRemarks.includes("|")) {
+          const parts = rawRemarks.split("|");
+          userWalletAddress = parts[0].trim();
+          amountToMint = Number(parts[1]);
+        }
       }
 
       if (!ETH_ADDRESS_RE.test(userWalletAddress)) {
         return NextResponse.json(
-          { error: "Invalid wallet address in remarks" },
+          { error: "Invalid wallet address in payment payload" },
           { status: 400 },
         );
       }
 
       if (!Number.isFinite(amountToMint) || amountToMint <= 0 || amountToMint > amountPaid) {
         return NextResponse.json(
-          { error: "Invalid mint amount in remarks" },
+          { error: "Invalid mint amount in payment payload" },
           { status: 400 },
         );
       }

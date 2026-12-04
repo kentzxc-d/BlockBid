@@ -174,10 +174,18 @@ export const AdminApproveSchema = z.object({
   reviewer_id: EntityId.optional().nullable()
 });
 
-export const CheckoutSchema = z.object({
-  amount: z.number().positive(),
-  userAddress: EthereumAddress
-});
+export const CheckoutSchema = z
+  .object({
+    amount: z.number().finite().min(100).max(5_000_000),
+    userAddress: EthereumAddress,
+    method: z.enum(["card", "gcash"]).optional(),
+    paymentMethodId: z
+      .string()
+      .regex(/^pm_[A-Za-z0-9]+$/, "Invalid payment method token")
+      .optional(),
+    returnTo: z.string().max(200).optional(),
+  })
+  .strict();
 
 export const GasSponsorSchema = z.object({
   user_id: EntityId,

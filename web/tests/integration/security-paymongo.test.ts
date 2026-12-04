@@ -392,5 +392,205 @@ describe("Security: PayMongo Webhook & Checkout Hardening", () => {
         expect.objectContaining({ method: "POST" }),
       );
     });
+
+    it("rejects method='card' without valid pm_ paymentMethodId or with raw card fields (400)", async () => {
+      const missingPm = await paymongoCheckout(
+        buildJsonRequest("/api/checkout/paymongo", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            amount: 1000,
+            userAddress: PERSONA_BY_CODE["SUP-001"].wallet_address,
+            method: "card",
+          },
+        }),
+      );
+      expect(missingPm.status).toBe(400);
+
+      const rawCardRes = await paymongoCheckout(
+        buildJsonRequest("/api/checkout/paymongo", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            amount: 1000,
+            userAddress: PERSONA_BY_CODE["SUP-001"].wallet_address,
+            method: "card",
+            paymentMethodId: "pm_valid123",
+            cardNumber: "4343434343434343",
+          },
+        }),
+      );
+      expect(rawCardRes.status).toBe(400);
+    });
+
+    it("creates and attaches a PayMongo Payment Intent for method='card' with pm_ token", async () => {
+      process.env.PAYMONGO_SECRET_KEY = "sk_test_dummy_key";
+      const realFetch = globalThis.fetch;
+      const calls: string[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === "https://api.paymongo.com/v1/payment_intents") {
+          calls.push(url);
+          return new Response(
+            JSON.stringify({ data: { id: "pi_card_001", attributes: { status: "awaiting_payment_method" } } }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "https://api.paymongo.com/v1/payment_intents/pi_card_001/attach") {
+          calls.push(url);
+          return new Response(
+            JSON.stringify({
+              data: {
+                id: "pi_card_001",
+                attributes: {
+                  status: "awaiting_next_action",
+                  next_action: { redirect: { url: "https://3ds.paymongo.com/auth/pi_card_001" } },
+                },
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return realFetch(input, init);
+      });
+
+      const res = await paymongoCheckout(
+        buildJsonRequest("/api/checkout/paymongo", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            amount: 10000,
+            userAddress: PERSONA_BY_CODE["SUP-001"].wallet_address,
+            method: "card",
+            paymentMethodId: "pm_testCardToken99",
+            returnTo: "/dashboard/acquisitions/proj-1/bid",
+          },
+        }),
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.status).toBe("awaiting_next_action");
+      expect(json.url).toBe("https://3ds.paymongo.com/auth/pi_card_001");
+      expect(calls).toEqual([
+        "https://api.paymongo.com/v1/payment_intents",
+        "https://api.paymongo.com/v1/payment_intents/pi_card_001/attach",
+      ]);
+    });
+
+    it("creates GCash payment method and attaches Payment Intent for method='gcash'", async () => {
+      process.env.PAYMONGO_SECRET_KEY = "sk_test_dummy_key";
+      const realFetch = globalThis.fetch;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === "https://api.paymongo.com/v1/payment_intents") {
+          return new Response(
+            JSON.stringify({ data: { id: "pi_gcash_001", attributes: { status: "awaiting_payment_method" } } }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "https://api.paymongo.com/v1/payment_methods") {
+          return new Response(
+            JSON.stringify({ data: { id: "pm_gcash_001" } }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url === "https://api.paymongo.com/v1/payment_intents/pi_gcash_001/attach") {
+          return new Response(
+            JSON.stringify({
+              data: {
+                id: "pi_gcash_001",
+                attributes: {
+                  status: "awaiting_next_action",
+                  next_action: { redirect: { url: "https://gcash.paymongo.com/approve/001" } },
+                },
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return realFetch(input, init);
+      });
+
+      const res = await paymongoCheckout(
+        buildJsonRequest("/api/checkout/paymongo", {
+          method: "POST",
+          token: "token-sup-001",
+          body: {
+            amount: 5000,
+            userAddress: PERSONA_BY_CODE["SUP-001"].wallet_address,
+            method: "gcash",
+            returnTo: "/dashboard",
+          },
+        }),
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.status).toBe("awaiting_next_action");
+      expect(json.url).toBe("https://gcash.paymongo.com/approve/001");
+    });
+
+    it("mints PHPB on signed payment.paid webhook using metadata and deduplicates replay", async () => {
+      process.env.ADMIN_PRIVATE_KEY = "0x1111111111111111111111111111111111111111111111111111111111111111";
+      process.env.NEXT_PUBLIC_PHPB_ADDRESS = "0x2222222222222222222222222222222222222222";
+      mockWriteContract.mockResolvedValue("0xminttxhash_pi_001");
+      mockWaitForTransactionReceipt.mockResolvedValue({ status: "success" });
+
+      const wallet = PERSONA_BY_CODE["SUP-001"].wallet_address;
+      const rawBody = JSON.stringify({
+        data: {
+          id: "evt_payment_paid_001",
+          type: "event",
+          attributes: {
+            type: "payment.paid",
+            data: {
+              id: "pay_001",
+              type: "payment",
+              attributes: {
+                amount: 1025000,
+                metadata: {
+                  user_address: wallet,
+                  phpb_amount: "10000",
+                },
+              },
+            },
+          },
+        },
+      });
+      const sig = signPaymongoPayload(rawBody, TEST_WEBHOOK_SECRET);
+
+      const first = await paymongoWebhook(buildWebhookRequest(rawBody, sig));
+      expect(first.status).toBe(200);
+      expect(mockWriteContract).toHaveBeenCalledTimes(1);
+
+      const replay = await paymongoWebhook(buildWebhookRequest(rawBody, sig));
+      expect(replay.status).toBe(200);
+      const replayJson = await replay.json();
+      expect(replayJson.duplicate).toBe(true);
+      expect(mockWriteContract).toHaveBeenCalledTimes(1);
+
+      const badMetaBody = JSON.stringify({
+        data: {
+          id: "evt_payment_paid_bad",
+          type: "event",
+          attributes: {
+            type: "payment.paid",
+            data: {
+              id: "pay_bad",
+              type: "payment",
+              attributes: {
+                amount: 102500,
+                metadata: {
+                  user_address: "not-an-address",
+                  phpb_amount: "1000",
+                },
+              },
+            },
+          },
+        },
+      });
+      const badSig = signPaymongoPayload(badMetaBody, TEST_WEBHOOK_SECRET);
+      const badRes = await paymongoWebhook(buildWebhookRequest(badMetaBody, badSig));
+      expect(badRes.status).toBe(400);
+    });
   });
 });
