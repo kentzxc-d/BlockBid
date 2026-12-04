@@ -14,11 +14,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (globalRateLimiter) {
-    const { success, limit, remaining, reset } = await globalRateLimiter.limit(`read_bids_${verifiedUserId}`);
+  if (actionRateLimiter) {
+    const { success, limit, remaining, reset } = await actionRateLimiter.limit(`submit_bid_${verifiedUserId}`);
     if (!success) {
       return NextResponse.json(
-        { error: "Too many requests. Please try again later." },
+        { error: "Too many bid submissions. Please try again later." },
         {
           status: 429,
           headers: {
