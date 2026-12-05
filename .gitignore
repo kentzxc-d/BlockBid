@@ -1,6 +1,26 @@
+# Dependencies
 node_modules/
+
+# Secrets & keys
 .env
 .env.*
 *.pem
+*.key
+
+# Logs
 *.log
+
+# Local tooling & generated test outputs
 .superpowers/
+reports/
+test-results/
+
+# Local capstone/doc artifacts
+*.xlsx
+*.docx
+generate_docx.js
+
+# OS files
+.DS_Store
+Thumbs.db
+
