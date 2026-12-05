@@ -158,7 +158,7 @@ test("[TC-RBAC-03] Unverified supplier SUP-UNVERIFIED-01 is blocked from bidding
   await page.goto("/dashboard/acquisitions");
   await expect(page.getByText("Municipal Server Procurement")).toBeVisible();
   const verifyToBidLink = page
-    .locator('a[href="/dashboard/verify"]', { hasText: /VERIFY_TO_BID/i })
+    .locator('a[href="/dashboard/verify"]', { hasText: /VERIFY[_ ]TO[_ ]BID/i })
     .first();
   await expect(verifyToBidLink).toBeVisible();
 
@@ -207,7 +207,7 @@ test("[TC-RBAC-04] Supplier SUP-001 is blocked from /evaluate, /workspace, and P
   }
 
   await page.goto(`/dashboard/acquisitions/${PRJ_IDS.PRJ_002}/evaluate`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForLoadState("networkidle").catch(() => { });
   await expect(page.getByText(/EVALUATE_BIDS/i)).not.toBeVisible();
   if (/\/evaluate/.test(page.url())) {
     await expect(

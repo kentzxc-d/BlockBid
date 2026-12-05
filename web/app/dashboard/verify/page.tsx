@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import { useProfile } from "@/contexts/ProfileContext";
+import Button from "@/components/ui/Button";
 import { createClient } from "@/utils/supabase/client";
 import { validateUploadFile } from "@/lib/file-validation";
 import { usePrivy } from "@privy-io/react-auth";
@@ -187,24 +188,25 @@ export default function VerifyPage() {
               </div>
             )}
 
-            <button
+            <Button
               type="submit"
+              variant="gold"
+              size="lg"
+              fullWidth
               disabled={uploading}
-              className="w-full relative overflow-hidden group bg-primary hover:bg-primary-hover text-white font-mono text-sm font-bold tracking-widest uppercase py-3.5 px-6 rounded-md transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
             >
-              <div className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:animate-[shimmer_1.5s_infinite]" />
               {uploading ? (
                 <>
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  UPLOADING...
+                  <div className="w-4 h-4 border-2 border-secondary/30 border-t-secondary rounded-full animate-spin" />
+                  Uploading...
                 </>
               ) : (
                 <>
                   <CloudArrowUpIcon className="w-5 h-5" />
-                  SUBMIT_DOCUMENTS
+                  Submit Documents
                 </>
               )}
-            </button>
+            </Button>
           </form>
         </div>
       ) : null}

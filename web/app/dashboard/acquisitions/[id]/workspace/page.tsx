@@ -9,6 +9,8 @@ import { ArrowLeftIcon, LockClosedIcon, DocumentArrowDownIcon, PaperAirplaneIcon
 import Link from "next/link";
 import Avatar from "boring-avatars";
 import { useProfile } from "@/contexts/ProfileContext";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
 
 type Message = {
   id: string;
@@ -451,67 +453,92 @@ export default function WorkspacePage(props: { params: Promise<{ id: string }> }
 
       </div>
 
-      {/* Brutalist Multi-Sig Completion Modal */}
-      {showSignOffModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-          <div className="bg-secondary border-2 border-primary p-6 md:p-8 max-w-md w-full shadow-[8px_8px_0_0_theme(colors.primary)] animate-in fade-in zoom-in duration-200">
-            
-            <div className="flex justify-between items-start mb-6">
-              <h3 className="font-heading text-xl font-black text-primary uppercase tracking-widest">
-                [ MULTI-SIG_AUTH ]
-              </h3>
-              <button onClick={() => setShowSignOffModal(false)} className="text-text-inverse-muted hover:text-primary transition-colors">
-                <XMarkIcon className="w-6 h-6 stroke-2" />
-              </button>
-            </div>
+      {/* Multi-Sig Completion Modal */}
+      <Modal
+        isOpen={showSignOffModal}
+        onClose={() => setShowSignOffModal(false)}
+        dismissible={!signingOff}
+        tone="gold"
+        eyebrow="MULTI-SIG AUTH"
+        title="Authorize Escrow Release"
+        bodyClassName="space-y-4"
+        footer={
+          <Button
+            variant="gold-dark"
+            size="lg"
+            fullWidth
+            onClick={executeSignOff}
+            disabled={haveISigned || signingOff || isProjectClosed}
+          >
+            {haveISigned
+              ? "Signature Recorded"
+              : signingOff
+              ? "Processing On-Chain..."
+              : "AUTHORIZE & SIGN"}
+          </Button>
+        }
+      >
+        <div className="bg-surface-deep border border-slate-800 rounded-md p-4 text-center">
+          <div className="font-mono text-3xl font-bold text-white tracking-widest mb-1">
+            {Number(hasRequestorSigned) + Number(hasSupplierSigned)} / 2
+          </div>
+          <p className="font-mono text-[10px] text-primary uppercase tracking-widest">
+            Signatures Secured
+          </p>
+        </div>
 
-            <div className="w-full h-px bg-border-inverse/30 mb-6"></div>
-
-            <div className="bg-surface-inverse border border-border-inverse p-4 mb-6 text-center">
-              <div className="font-mono text-3xl font-bold text-white tracking-widest mb-1">
-                {Number(hasRequestorSigned) + Number(hasSupplierSigned)} / 2
-              </div>
-              <p className="font-mono text-[10px] text-primary uppercase tracking-widest">
-                Signatures Secured
+        <div className="space-y-3">
+          {/* Requestor */}
+          <div
+            className={`p-4 rounded-md border-[1.5px] transition-colors flex items-center justify-between ${
+              hasRequestorSigned
+                ? "border-primary bg-primary/10"
+                : "border-slate-700 bg-surface-deep"
+            }`}
+          >
+            <div>
+              <p className="font-mono text-xs font-bold text-white uppercase tracking-wider mb-0.5">
+                {requestor?.nickname || "Agency"}
+              </p>
+              <p className="font-mono text-[10px] text-text-inverse-muted uppercase tracking-widest">
+                Procuring Entity
               </p>
             </div>
-
-            <div className="space-y-3 mb-8">
-              {/* Requestor */}
-              <div className={`p-4 border-2 transition-colors flex items-center justify-between ${hasRequestorSigned ? 'border-primary bg-primary/5' : 'border-border-inverse bg-surface-inverse'}`}>
-                <div>
-                  <p className="font-mono text-xs font-bold text-white uppercase tracking-wider mb-1">{requestor?.nickname || 'Agency'}</p>
-                  <p className="font-mono text-[10px] text-text-inverse-muted uppercase tracking-widest">Procuring Entity</p>
-                </div>
-                <div className={`font-mono text-xs font-black tracking-widest ${hasRequestorSigned ? 'text-primary' : 'text-text-inverse-muted'}`}>
-                  {hasRequestorSigned ? '[ SIGNED ]' : '[ AWAITING ]'}
-                </div>
-              </div>
-
-              {/* Supplier */}
-              <div className={`p-4 border-2 transition-colors flex items-center justify-between ${hasSupplierSigned ? 'border-primary bg-primary/5' : 'border-border-inverse bg-surface-inverse'}`}>
-                <div>
-                  <p className="font-mono text-xs font-bold text-white uppercase tracking-wider mb-1">{supplier?.nickname || 'Supplier'}</p>
-                  <p className="font-mono text-[10px] text-text-inverse-muted uppercase tracking-widest">Awarded Supplier</p>
-                </div>
-                <div className={`font-mono text-xs font-black tracking-widest ${hasSupplierSigned ? 'text-primary' : 'text-text-inverse-muted'}`}>
-                  {hasSupplierSigned ? '[ SIGNED ]' : '[ AWAITING ]'}
-                </div>
-              </div>
-            </div>
-
-            <button 
-              onClick={executeSignOff}
-              disabled={haveISigned || signingOff || isProjectClosed}
-              className="w-full py-4 bg-primary hover:bg-primary-light text-secondary font-mono text-xs font-black tracking-widest uppercase transition-all disabled:opacity-50 disabled:cursor-not-allowed text-center flex items-center justify-center gap-2"
+            <div
+              className={`font-mono text-xs font-bold tracking-widest ${
+                hasRequestorSigned ? "text-primary" : "text-text-inverse-muted"
+              }`}
             >
-              {haveISigned 
-                ? 'SIGNATURE RECORDED' 
-                : (signingOff ? 'PROCESSING ON-CHAIN...' : 'AUTHORIZE & SIGN')}
-            </button>
+              {hasRequestorSigned ? "[ SIGNED ]" : "[ AWAITING ]"}
+            </div>
+          </div>
+
+          {/* Supplier */}
+          <div
+            className={`p-4 rounded-md border-[1.5px] transition-colors flex items-center justify-between ${
+              hasSupplierSigned
+                ? "border-primary bg-primary/10"
+                : "border-slate-700 bg-surface-deep"
+            }`}
+          >
+            <div>
+              <p className="font-mono text-xs font-bold text-white uppercase tracking-wider mb-0.5">
+                {supplier?.nickname || "Supplier"}
+              </p>
+              <p className="font-mono text-[10px] text-text-inverse-muted uppercase tracking-widest">
+                Awarded Supplier
+              </p>
+            </div>
+            <div
+              className={`font-mono text-xs font-bold tracking-widest ${
+                hasSupplierSigned ? "text-primary" : "text-text-inverse-muted"
+              }`}
+            >
+              {hasSupplierSigned ? "[ SIGNED ]" : "[ AWAITING ]"}
+            </div>
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

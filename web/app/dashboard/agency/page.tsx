@@ -9,6 +9,7 @@ import { useState, useEffect } from "react";
 import { ClockIcon, CheckBadgeIcon, FolderOpenIcon, EyeIcon } from "@heroicons/react/24/outline";
 import { useProfile } from "@/contexts/ProfileContext";
 import WalletBanner from "@/components/WalletBanner";
+import { buttonClasses } from "@/components/ui/Button";
 
 export default function AgencyDashboard() {
   const { ready, user, getAccessToken } = usePrivy();
@@ -102,7 +103,7 @@ export default function AgencyDashboard() {
                 <p className="text-text-muted font-body text-sm">Get verified to establish your agency's legitimacy and build trust with suppliers.</p>
               </div>
             </div>
-            <Link href="/dashboard/verify" className="relative z-10 shrink-0 px-6 py-3 bg-secondary hover:bg-secondary-hover text-white font-heading text-sm font-semibold rounded-md transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+            <Link href="/dashboard/verify" className={buttonClasses({ variant: "navy", className: "relative z-10 shrink-0" })}>
               Verify Identity
             </Link>
           </div>
@@ -115,9 +116,9 @@ export default function AgencyDashboard() {
             
             <Link 
               href="/dashboard/agency/new"
-              className="inline-flex items-center justify-center gap-3 px-8 py-4 bg-primary text-background hover:text-background hover:bg-primary-hover font-mono text-sm font-bold uppercase tracking-widest transition-colors rounded-md shadow-md shadow-primary/20 border border-primary hover:-translate-y-0.5"
+              className={buttonClasses({ variant: "gold", size: "lg" })}
             >
-              <span className="text-primary">[</span> POST_NEW_ACQUISITION <span className="text-primary">]</span> <ArrowRightIcon className="w-5 h-5 stroke-2" />
+              Post New Acquisition <ArrowRightIcon className="w-4 h-4 stroke-2" />
             </Link>
           </div>
         ) : (

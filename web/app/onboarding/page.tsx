@@ -17,6 +17,8 @@ import {
   XMarkIcon
 } from "@heroicons/react/24/outline";
 import { useProfile } from "@/contexts/ProfileContext";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
 
 export default function OnboardingPage() {
   const { user, ready, getAccessToken, logout } = usePrivy();
@@ -78,7 +80,7 @@ export default function OnboardingPage() {
       const token = await getAccessToken();
       const response = await fetch("/api/user/profile", {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
@@ -133,7 +135,7 @@ export default function OnboardingPage() {
 
         <div className="relative z-10">
           <h1 className="flex items-center gap-2.5 mb-2 group">
-            <div 
+            <div
               className="w-12 h-12 bg-primary transition-transform duration-500 group-hover:scale-105 drop-shadow-[0_0_15px_rgba(251,191,36,0.3)]"
               style={{
                 maskImage: 'url(/logo-gold-transparent.png)',
@@ -155,7 +157,7 @@ export default function OnboardingPage() {
           </p>
         </div>
 
-        <div 
+        <div
           ref={scrollRef}
           className="flex flex-row md:flex-col gap-6 md:gap-0 md:space-y-8 relative z-10 my-8 md:my-0 overflow-x-auto hide-scrollbar scroll-smooth snap-x snap-mandatory"
         >
@@ -176,7 +178,7 @@ export default function OnboardingPage() {
             CONNECTION_ESTABLISHED<br />
             DID: {getPrivyId()}
           </div>
-          <button 
+          <button
             onClick={() => setShowCancelConfirm(true)}
             className="text-left font-mono text-xs text-red-400 hover:text-red-300 transition-colors uppercase tracking-widest mt-4 flex items-center gap-2 w-max"
           >
@@ -187,7 +189,7 @@ export default function OnboardingPage() {
 
       {/* Right Panel: The Form */}
       <div className="md:w-2/3 p-6 py-12 md:p-20 flex flex-col justify-center max-w-4xl mx-auto w-full relative">
-        
+
         {/* STEP 1: SUPPLY CATEGORY */}
         {step === 1 && (
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -221,11 +223,10 @@ export default function OnboardingPage() {
               <button
                 disabled={!supplyCategory}
                 onClick={() => setStep(2)}
-                className={`btn w-full md:w-auto rounded-none px-8 py-4 font-heading font-bold tracking-wide uppercase border ${
-                  supplyCategory
-                    ? "btn-primary border-primary shadow-none hover:-translate-y-0.5"
-                    : "bg-border text-text-muted border-border cursor-not-allowed opacity-60"
-                }`}
+                className={`btn w-full md:w-auto rounded-none px-8 py-4 font-heading font-bold tracking-wide uppercase border ${supplyCategory
+                  ? "btn-primary border-primary shadow-none hover:-translate-y-0.5"
+                  : "bg-border text-text-muted border-border cursor-not-allowed opacity-60"
+                  }`}
               >
                 Acknowledge & Proceed
               </button>
@@ -271,11 +272,10 @@ export default function OnboardingPage() {
                 <button
                   disabled={!entityType}
                   onClick={() => setStep(3)}
-                  className={`btn w-full md:w-auto rounded-none px-8 py-4 font-heading font-bold tracking-wide uppercase border ${
-                    entityType
-                      ? "btn-primary border-primary shadow-none hover:-translate-y-0.5"
-                      : "bg-border text-text-muted border-border cursor-not-allowed opacity-60"
-                  }`}
+                  className={`btn w-full md:w-auto rounded-none px-8 py-4 font-heading font-bold tracking-wide uppercase border ${entityType
+                    ? "btn-primary border-primary shadow-none hover:-translate-y-0.5"
+                    : "bg-border text-text-muted border-border cursor-not-allowed opacity-60"
+                    }`}
                 >
                   Acknowledge & Proceed
                 </button>
@@ -317,8 +317,8 @@ export default function OnboardingPage() {
                 <div className="flex-1">
                   <p className="font-mono text-[11px] text-text-muted uppercase tracking-widest leading-relaxed">
                     I HAVE READ AND ACCEPT THE{" "}
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       onClick={(e) => { e.preventDefault(); setShowTerms(true); }}
                       className="text-primary hover:text-primary-light underline underline-offset-4 decoration-primary/50"
                     >
@@ -334,9 +334,9 @@ export default function OnboardingPage() {
               {errorMessage && (
                 <div className="p-4 bg-red-500/10 border border-red-500/40 text-red-400 font-mono text-xs flex items-center justify-between animate-in fade-in duration-200">
                   <span className="break-all">{errorMessage}</span>
-                  <button 
-                    type="button" 
-                    onClick={() => setErrorMessage(null)} 
+                  <button
+                    type="button"
+                    onClick={() => setErrorMessage(null)}
                     className="text-red-400 hover:text-white font-bold ml-3 text-sm"
                     aria-label="Dismiss error"
                   >
@@ -359,11 +359,10 @@ export default function OnboardingPage() {
                 <button
                   disabled={!nickname || !acceptedTerms || isSubmitting}
                   onClick={handleSubmit}
-                  className={`btn w-full md:w-auto rounded-none px-8 py-4 font-heading font-bold tracking-wide uppercase flex items-center justify-center gap-3 border ${
-                    nickname && acceptedTerms && !isSubmitting
-                      ? "btn-primary border-primary shadow-none hover:-translate-y-0.5"
-                      : "bg-border text-text-muted border-border cursor-not-allowed opacity-60"
-                  }`}
+                  className={`btn w-full md:w-auto rounded-none px-8 py-4 font-heading font-bold tracking-wide uppercase flex items-center justify-center gap-3 border ${nickname && acceptedTerms && !isSubmitting
+                    ? "btn-primary border-primary shadow-none hover:-translate-y-0.5"
+                    : "bg-border text-text-muted border-border cursor-not-allowed opacity-60"
+                    }`}
                 >
                   {isSubmitting ? "Committing..." : "Finalize Registration"}
                 </button>
@@ -375,86 +374,102 @@ export default function OnboardingPage() {
       </div>
 
       {/* CANCEL CONFIRMATION MODAL */}
-      {showCancelConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-secondary rounded-none w-full max-w-sm border border-red-500/30 shadow-[6px_6px_0_0_rgba(239,68,68,0.15)] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-red-500/20 bg-secondary">
-              <h3 className="font-heading font-bold text-lg text-red-400 uppercase tracking-tight">ABORT_REGISTRATION</h3>
-            </div>
-            
-            <div className="p-6 bg-secondary">
-              <p className="font-mono text-xs text-white leading-relaxed">
-                This will terminate your current session and sign you out. You will need to authenticate again to restart the onboarding process.
-              </p>
-              <p className="font-mono text-[10px] text-text-inverse-muted mt-3 tracking-wider">
-                NO DATA WILL BE SAVED.
-              </p>
-            </div>
-
-            <div className="p-4 bg-secondary border-t border-red-500/20 flex justify-end gap-3">
-              <button 
-                onClick={() => setShowCancelConfirm(false)} 
-                className="px-5 py-2.5 border border-border text-text-inverse-muted rounded-none font-mono text-xs font-bold tracking-widest uppercase hover:text-white hover:border-white transition-all"
-              >
-                RESUME
-              </button>
-              <button 
-                onClick={() => logout()} 
-                className="px-5 py-2.5 bg-red-500 text-white rounded-none font-mono text-xs font-bold tracking-widest uppercase hover:bg-red-400 transition-all hover:-translate-y-0.5 shadow-[4px_4px_0_0_rgba(239,68,68,0.2)]"
-              >
-                SIGN OUT
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={showCancelConfirm}
+        onClose={() => setShowCancelConfirm(false)}
+        tone="danger"
+        size="sm"
+        eyebrow="ABORT REGISTRATION"
+        title="Terminate Onboarding Session?"
+        footer={
+          <>
+            <Button
+              variant="ghost-dark"
+              onClick={() => setShowCancelConfirm(false)}
+            >
+              Resume
+            </Button>
+            <Button variant="danger-dark" onClick={() => logout()}>
+              Sign Out
+            </Button>
+          </>
+        }
+      >
+        <p className="font-mono text-xs text-slate-200 leading-relaxed">
+          This will terminate your current session and sign you out. You will
+          need to authenticate again to restart the onboarding process.
+        </p>
+        <p className="font-mono text-[11px] font-bold text-red-400 mt-3 tracking-wider uppercase">
+          No data will be saved.
+        </p>
+      </Modal>
 
       {/* TERMS MODAL */}
-      {showTerms && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-secondary rounded-none w-full max-w-xl border border-primary/30 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-primary/20 bg-secondary flex justify-between items-center">
-              <h3 className="font-heading font-bold text-lg text-primary uppercase tracking-tight">BLOCKBID TERMS OF PARTICIPATION</h3>
-              <button 
-                onClick={() => setShowTerms(false)} 
-                className="text-text-inverse-muted hover:text-white transition-colors"
-              >
-                <XMarkIcon className="w-6 h-6" />
-              </button>
-            </div>
-            
-            <div className="p-8 bg-secondary space-y-6 max-h-[60vh] overflow-y-auto font-mono text-xs text-white leading-relaxed [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <p className="text-text-inverse-muted italic">By interacting with this cryptographic ledger, you agree to the following conditions:</p>
-              
-              <div>
-                <h4 className="font-bold text-primary mb-2 uppercase tracking-widest">1. ON-CHAIN LIABILITY</h4>
-                <p>All submitted bids are immutable and cryptographically bound to your wallet address. Falsification of documents or market prices will result in permanent blacklisting from the network.</p>
-              </div>
+      <Modal
+        isOpen={showTerms}
+        onClose={() => setShowTerms(false)}
+        tone="gold"
+        size="lg"
+        eyebrow="TERMS OF PARTICIPATION"
+        title="BlockBid Cryptographic Ledger Agreement"
+        bodyClassName="space-y-5 font-mono text-xs text-slate-200 leading-relaxed"
+        footer={
+          <Button
+            variant="gold-dark"
+            onClick={() => {
+              setAcceptedTerms(true);
+              setShowTerms(false);
+            }}
+          >
+            Acknowledge
+          </Button>
+        }
+      >
+        <p className="text-text-inverse-muted italic">
+          By interacting with this cryptographic ledger, you agree to the
+          following conditions:
+        </p>
 
-              <div>
-                <h4 className="font-bold text-primary mb-2 uppercase tracking-widest">2. BID BOND FORFEITURE</h4>
-                <p>Submitting a formal proposal requires a 1% Bid Bond locked in escrow via smart contract. If you are awarded the contract but fail to deliver or withdraw your bid, this bond is <span className="text-red-400 font-bold">permanently forfeited</span> as a penalty.</p>
-              </div>
-
-              <div>
-                <h4 className="font-bold text-primary mb-2 uppercase tracking-widest">3. DISPUTE RESOLUTION</h4>
-                <p>The Procuring Agency retains the final authority to evaluate and award contracts based on the AI-assisted Evaluation Matrix. BlockBid is not liable for awarding outcomes.</p>
-              </div>
-              
-              <p className="text-text-inverse-muted italic pt-4 border-t border-primary/20">I acknowledge that blockchain transactions are final and cannot be reversed.</p>
-            </div>
-
-            <div className="p-4 bg-secondary border-t border-primary/20 flex justify-end">
-              <button 
-                onClick={() => { setAcceptedTerms(true); setShowTerms(false); }} 
-                className="px-6 py-2.5 bg-primary text-secondary rounded-none font-mono text-xs font-bold tracking-widest uppercase hover:bg-primary-light transition-all hover:-translate-y-0.5 shadow-[4px_4px_0_0_rgba(234,179,8,0.2)]"
-              >
-                ACKNOWLEDGE
-              </button>
-            </div>
-          </div>
+        <div>
+          <h4 className="font-bold text-primary mb-1.5 uppercase tracking-widest">
+            1. On-Chain Liability
+          </h4>
+          <p>
+            All submitted bids are immutable and cryptographically bound to your
+            wallet address. Falsification of documents or market prices will
+            result in permanent blacklisting from the network.
+          </p>
         </div>
-      )}
+
+        <div>
+          <h4 className="font-bold text-primary mb-1.5 uppercase tracking-widest">
+            2. Bid Bond Forfeiture
+          </h4>
+          <p>
+            Submitting a formal proposal requires a 1% Bid Bond locked in escrow
+            via smart contract. If you are awarded the contract but fail to
+            deliver or withdraw your bid, this bond is{" "}
+            <span className="text-red-400 font-bold">permanently forfeited</span>{" "}
+            as a penalty.
+          </p>
+        </div>
+
+        <div>
+          <h4 className="font-bold text-primary mb-1.5 uppercase tracking-widest">
+            3. Dispute Resolution
+          </h4>
+          <p>
+            The Procuring Agency retains the final authority to evaluate and
+            award contracts based on the AI-assisted Evaluation Matrix. BlockBid
+            is not liable for awarding outcomes.
+          </p>
+        </div>
+
+        <p className="text-text-inverse-muted italic pt-4 border-t border-primary/20">
+          I acknowledge that blockchain transactions are final and cannot be
+          reversed.
+        </p>
+      </Modal>
     </div>
   );
 }

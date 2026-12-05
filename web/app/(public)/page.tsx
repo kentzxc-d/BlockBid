@@ -153,7 +153,7 @@ export default function Home() {
         </p>
 <div className="flex flex-wrap gap-4 pt-4">
 
-  <AuthLink target="/dashboard" intent="officer" className="group btn-gold px-8 py-3.5 rounded-lg font-semibold text-base flex items-center gap-3">
+  <AuthLink target="/dashboard" intent="officer" className="group btn-gold px-7 py-3.5 rounded-md text-xs flex items-center gap-3">
     <svg className="w-6 h-6 text-bb-darker overflow-visible" fill="none" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
       <path className="origin-center transition-transform duration-300 ease-out group-hover:scale-[1.10]" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 2.5L3.5 6v5c0 5.55 3.84 10.74 8.5 12 4.66-1.26 8.5-6.45 8.5-12V6l-8.5-3.5z"></path>
       <path className="check-anim origin-center" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M8.5 12.5 L11.5 15.5 L16.5 10"></path>
@@ -162,7 +162,7 @@ export default function Home() {
   </AuthLink>
   
 
-  <AuthLink target="/dashboard" intent="supplier" className="group btn-outline-gold px-8 py-3.5 rounded-lg font-semibold text-base flex items-center gap-2">
+  <AuthLink target="/dashboard" intent="supplier" className="group btn-outline-gold px-7 py-3.5 rounded-md text-xs flex items-center gap-2">
     Supplier Dashboard
     <svg className="w-4 h-4 opacity-0 -ml-4 group-hover:ml-0 group-hover:opacity-100 transition-all duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 12h14M12 5l7 7-7 7"></path></svg>
   </AuthLink>
@@ -482,8 +482,8 @@ export default function Home() {
       <h2 className="text-3xl lg:text-5xl font-bold text-white mb-6">Ready to Transform Government Acquisition?</h2>
       <p className="text-slate-400 text-lg max-w-2xl mx-auto mb-10">Join the future of transparent, bias-free, and blockchain-secured procurement.</p>
       <div className="flex flex-col sm:flex-row justify-center gap-4">
-        <button className="btn-outline-gold px-8 py-3.5 rounded-lg font-semibold text-sm tracking-wide">VIEW TRANSPARENCY PORTAL</button>
-        <button className="btn-gold px-8 py-3.5 rounded-lg font-semibold text-sm tracking-wide">REQUEST SYSTEM DEMO</button>
+        <button className="btn-outline-gold px-7 py-3.5 rounded-md text-xs">VIEW TRANSPARENCY PORTAL</button>
+        <button className="btn-gold px-7 py-3.5 rounded-md text-xs">REQUEST SYSTEM DEMO</button>
       </div>
     </div>
   </section>

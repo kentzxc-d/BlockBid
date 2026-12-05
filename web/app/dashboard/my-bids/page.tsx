@@ -15,6 +15,8 @@ import {
   XMarkIcon
 } from "@heroicons/react/24/outline";
 import AcquisitionCard from "@/components/AcquisitionCard";
+import Modal from "@/components/ui/Modal";
+import Button, { buttonClasses } from "@/components/ui/Button";
 
 export default function MyBidsPage() {
   const { user } = usePrivy();
@@ -199,16 +201,16 @@ export default function MyBidsPage() {
                 {bid.status === "WON" && (
                   <Link
                     href={`/dashboard/acquisitions/${bid.acquisitionId}/workspace`}
-                    className="flex items-center justify-center gap-2 px-6 py-2.5 bg-surface border-2 border-primary text-primary font-mono text-xs font-bold tracking-widest uppercase rounded-none hover:bg-primary hover:text-white transition-colors whitespace-nowrap"
+                    className={buttonClasses({ variant: "gold", size: "md" })}
                   >
-                    WORKSPACE
+                    Workspace
                   </Link>
                 )}
                 <button
                   onClick={() => setViewingBid(bid)}
-                  className="flex items-center justify-center gap-2 px-6 py-2.5 bg-surface border border-border text-text-main font-mono text-xs font-bold tracking-widest uppercase rounded-none hover:border-text-main hover:bg-gray-50 transition-colors whitespace-nowrap"
+                  className={buttonClasses({ variant: "outline", size: "md" })}
                 >
-                  <EyeIcon className="w-4 h-4 stroke-2" /> {(bid.status === "LOST" || bid.status === "COMPLETED") ? "VIEW_AWARD_RESULTS" : "VIEW_DETAILS"}
+                  <EyeIcon className="w-4 h-4 stroke-2" /> {(bid.status === "LOST" || bid.status === "COMPLETED") ? "View Award Results" : "View Details"}
                 </button>
               </div>
             );
@@ -236,104 +238,118 @@ export default function MyBidsPage() {
       </div>
 
       {/* View Details Modal */}
-      {viewingBid && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
-          <div className="bg-surface rounded-md w-full max-w-lg shadow-2xl border border-border flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex justify-between items-center p-6 border-b border-border bg-gray-50 shrink-0">
-              <div>
-                <h2 className="text-lg font-bold font-heading uppercase text-text-main tracking-tight">[ BID_DETAILS ]</h2>
-                <p className="text-[10px] font-mono font-bold text-text-muted tracking-widest mt-1 uppercase">{viewingBid.id}</p>
-              </div>
-              <button
-                onClick={() => setViewingBid(null)}
-                className="p-2 text-text-muted hover:text-text-main border border-transparent hover:border-border rounded-md transition-colors"
-              >
-                <XMarkIcon className="w-5 h-5 stroke-2" />
-              </button>
+      <Modal
+        isOpen={Boolean(viewingBid)}
+        onClose={() => setViewingBid(null)}
+        tone="neutral"
+        size="lg"
+        eyebrow="BID DETAILS"
+        title={viewingBid?.acquisitionTitle || "Bid Details"}
+        subtitle={viewingBid?.id}
+        footer={
+          <Button variant="ghost-dark" onClick={() => setViewingBid(null)}>
+            Close
+          </Button>
+        }
+      >
+        {viewingBid && (
+          <>
+            <div className="bg-surface-deep p-4 rounded-md border border-slate-800 mb-5">
+              <p className="text-[10px] font-mono font-bold text-slate-400 mb-1.5 uppercase tracking-widest">
+                Target Acquisition
+              </p>
+              <p className="font-heading font-bold text-white text-base leading-tight uppercase">
+                {viewingBid.acquisitionTitle}
+              </p>
+              <p className="text-[10px] font-mono font-bold text-primary mt-1.5 tracking-widest uppercase">
+                {viewingBid.acquisitionId}
+              </p>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1">
-              <div className="bg-surface p-4 rounded-md border border-border mb-6 hover:border-text-main transition-colors">
-                <p className="text-[10px] font-mono font-bold text-text-muted mb-2 uppercase tracking-widest">TARGET_ACQUISITION</p>
-                <p className="font-heading font-bold text-text-main text-lg leading-tight uppercase">{viewingBid.acquisitionTitle}</p>
-                <p className="text-[10px] font-mono font-bold text-primary mt-2 tracking-widest uppercase">{viewingBid.acquisitionId}</p>
+            <div className="space-y-4 font-mono text-xs tracking-wider uppercase">
+              <div className="flex justify-between items-center pb-3 border-b border-slate-800">
+                <span className="text-slate-400 font-bold">Submitted On</span>
+                <span className="font-bold text-white">{viewingBid.submittedAt}</span>
               </div>
+              <div className="flex justify-between items-center pb-3 border-b border-slate-800">
+                <span className="text-slate-400 font-bold">Anonymous Alias</span>
+                <span className="font-bold text-white normal-case">
+                  {viewingBid.anonymous_alias || "N/A"}
+                </span>
+              </div>
+              <div className="flex flex-col pb-3 border-b border-slate-800">
+                <span className="text-slate-400 font-bold mb-1">On-Chain Hash</span>
+                <span className="font-bold text-primary break-all normal-case">
+                  {viewingBid.on_chain_hash || "Pending on-chain commit"}
+                </span>
+              </div>
+              <div className="flex flex-col pb-3 border-b border-slate-800">
+                <span className="text-slate-400 font-bold mb-2">Proposal Summary</span>
+                <div className="font-mono font-bold text-primary bg-primary/10 px-4 py-3 border border-primary/25 rounded-md max-h-40 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed normal-case">
+                  {viewingBid.proposalSummary}
+                </div>
+              </div>
+              <div className="flex justify-between items-center pb-1">
+                <span className="text-slate-400 font-bold">Current Status</span>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[10px] font-bold ${viewingBid.statusBg} ${viewingBid.statusColor} ${viewingBid.statusBorder}`}
+                >
+                  <viewingBid.statusIcon className="w-3.5 h-3.5 stroke-2" />
+                  {viewingBid.status}
+                </span>
+              </div>
+            </div>
 
-              <div className="space-y-4 font-mono text-xs tracking-widest uppercase">
-                <div className="flex justify-between items-center pb-4 border-b border-border">
-                  <span className="text-text-muted font-bold">SUBMITTED_ON</span>
-                  <span className="font-bold text-text-main">{viewingBid.submittedAt}</span>
+            {(viewingBid.status === "LOST" || viewingBid.status === "COMPLETED") && (
+              <div className="mt-6 border-t border-slate-800 pt-5">
+                <div className="font-mono text-[11px] font-bold text-primary uppercase tracking-[0.16em] mb-3">
+                  [ AWARD RESULTS ]
                 </div>
-                <div className="flex justify-between items-center pb-4 border-b border-border">
-                  <span className="text-text-muted font-bold">ANONYMOUS_ALIAS</span>
-                  <span className="font-bold text-text-main normal-case">{viewingBid.anonymous_alias || "N/A"}</span>
-                </div>
-                <div className="flex flex-col pb-4 border-b border-border">
-                  <span className="text-text-muted font-bold mb-1">ON_CHAIN_HASH</span>
-                  <span className="font-bold text-primary break-all normal-case">{viewingBid.on_chain_hash || "Pending on-chain commit"}</span>
-                </div>
-                <div className="flex flex-col pb-4 border-b border-border">
-                  <span className="text-text-muted font-bold mb-2">PROPOSAL_SUMMARY</span>
-                  <div className="font-mono font-bold text-primary bg-primary/10 px-4 py-3 border border-primary/20 rounded-md max-h-40 overflow-y-auto whitespace-pre-wrap text-[10px] leading-relaxed">
-                    {viewingBid.proposalSummary}
+
+                {isLoadingAwardResults ? (
+                  <div className="flex items-center gap-2 text-slate-400 font-mono text-xs tracking-widest uppercase bg-surface-deep border border-slate-800 p-4 rounded-md">
+                    <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                    Fetching public records...
                   </div>
-                </div>
-                <div className="flex justify-between items-center pb-2">
-                  <span className="text-text-muted font-bold">CURRENT_STATUS</span>
-                  <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[10px] font-bold ${viewingBid.statusBg} ${viewingBid.statusColor} ${viewingBid.statusBorder}`}>
-                    <viewingBid.statusIcon className="w-3.5 h-3.5 stroke-2" />
-                    {viewingBid.status}
-                  </span>
-                </div>
+                ) : awardResults ? (
+                  <div className="bg-surface-deep border border-slate-800 p-4 rounded-md space-y-3">
+                    <div className="flex flex-col">
+                      <span className="text-[10px] font-mono font-bold text-slate-400 mb-1 uppercase tracking-wider">
+                        Awarded To
+                      </span>
+                      <span className="font-bold text-white text-sm">
+                        {awardResults.winnerName}
+                      </span>
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="text-[10px] font-mono font-bold text-slate-400 mb-1 uppercase tracking-wider">
+                        Winning Proposal
+                      </span>
+                      <span className="font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1.5 rounded-md inline-block w-fit text-[11px] border border-emerald-500/30">
+                        {awardResults.bidSummary}
+                      </span>
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="text-[10px] font-mono font-bold text-slate-400 mb-1 uppercase tracking-wider">
+                        {viewingBid.status === "COMPLETED"
+                          ? "Final Contract Hash"
+                          : "On-Chain Proof"}
+                      </span>
+                      <span className="font-mono font-bold text-primary truncate max-w-full">
+                        {awardResults.finalTxHash || awardResults.onChainHash}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-slate-400 font-mono text-[11px] tracking-widest bg-surface-deep p-3 rounded-md border border-slate-800">
+                    Public records not yet available
+                  </div>
+                )}
               </div>
-
-              {(viewingBid.status === "LOST" || viewingBid.status === "COMPLETED") && (
-                <div className="mt-6 border-t border-border pt-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  <h3 className="font-heading font-bold text-text-main uppercase mb-4 flex items-center gap-2">
-                    <span className="text-primary">[</span> AWARD_RESULTS <span className="text-primary">]</span>
-                  </h3>
-
-                  {isLoadingAwardResults ? (
-                    <div className="flex items-center gap-2 text-text-muted font-mono text-xs tracking-widest uppercase bg-surface border border-border p-4 rounded-md">
-                      <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                      FETCHING_PUBLIC_RECORDS...
-                    </div>
-                  ) : awardResults ? (
-                    <div className="bg-surface border border-border p-4 rounded-md space-y-3 relative overflow-hidden">
-                      <div className="absolute -top-4 -right-4 w-16 h-16 bg-emerald-500/10 rounded-full blur-xl pointer-events-none" />
-                      <div className="flex flex-col">
-                        <span className="text-[10px] font-mono font-bold text-text-muted mb-1">AWARDED_TO</span>
-                        <span className="font-bold text-text-main text-sm">{awardResults.winnerName}</span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] font-mono font-bold text-text-muted mb-1">WINNING_PROPOSAL</span>
-                        <span className="font-bold text-emerald-600 bg-emerald-500/10 px-2.5 py-1.5 rounded-md inline-block w-fit text-[10px] border border-emerald-500/20">{awardResults.bidSummary}</span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] font-mono font-bold text-text-muted mb-1">{viewingBid.status === "COMPLETED" ? 'FINAL_CONTRACT_HASH' : 'ON_CHAIN_PROOF'}</span>
-                        <span className="font-mono font-bold text-primary truncate max-w-full">{awardResults.finalTxHash || awardResults.onChainHash}</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-text-muted font-mono text-[10px] tracking-widest bg-gray-50 p-3 rounded-md border border-border">
-                      PUBLIC RECORDS NOT YET AVAILABLE
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="p-4 border-t border-border flex justify-end bg-gray-50 shrink-0">
-              <button
-                onClick={() => setViewingBid(null)}
-                className="px-8 py-2.5 bg-text-main text-white border border-transparent rounded-md font-mono text-xs font-bold tracking-widest hover:bg-primary transition-colors uppercase"
-              >
-                CLOSE_MODAL
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            )}
+          </>
+        )}
+      </Modal>
 
     </div>
   );

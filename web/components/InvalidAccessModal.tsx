@@ -1,5 +1,8 @@
-import React from 'react';
-import { XMarkIcon } from '@heroicons/react/24/outline';
+"use client";
+
+import React from "react";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
 
 interface InvalidAccessModalProps {
   isOpen: boolean;
@@ -7,37 +10,30 @@ interface InvalidAccessModalProps {
   message: string;
 }
 
-export default function InvalidAccessModal({ isOpen, onClose, message }: InvalidAccessModalProps) {
-  if (!isOpen) return null;
-
+export default function InvalidAccessModal({
+  isOpen,
+  onClose,
+  message,
+}: InvalidAccessModalProps) {
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 transition-opacity">
-      <div 
-        className="relative w-full max-w-[400px] p-8 bg-[#111113] border border-zinc-800/60 shadow-2xl text-white flex flex-col rounded-[24px]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button 
-          onClick={onClose} 
-          className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-200 bg-[#222224] hover:bg-[#2c2c2f] rounded-full transition-colors"
-        >
-          <XMarkIcon className="w-4 h-4 stroke-[2.5]" />
-        </button>
-
-        <div className="flex flex-col flex-1 items-center justify-center mt-4">
-          <h2 className="text-[22px] font-semibold text-red-500 mb-3 font-body text-center">
-            Permission Denied
-          </h2>
-          <p className="text-[15px] text-zinc-400 font-body text-center leading-relaxed px-4 max-w-[280px]">
-            {message}
-          </p>
-        </div>
-
-        <div className="mt-auto pt-8 pb-2 flex justify-center opacity-70">
-          <p className="text-[14px] text-zinc-500 font-body flex items-center gap-1.5">
-            Protected by <span className="font-bold text-zinc-400 flex items-center gap-1"><div className="w-3.5 h-3.5 bg-zinc-400 rounded-full inline-block"></div> privy</span>
-          </p>
-        </div>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      tone="danger"
+      size="sm"
+      eyebrow="ACCESS DENIED"
+      title="Permission Denied"
+      bodyClassName="space-y-4"
+      footer={
+        <Button variant="danger-dark" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <p className="text-xs text-slate-300 leading-relaxed">{message}</p>
+      <div className="bg-surface-deep border border-slate-800 rounded-md px-3.5 py-2.5 font-mono text-[11px] uppercase tracking-wider text-slate-400">
+        Session Guard: Privy Wallet Verification
       </div>
-    </div>
+    </Modal>
   );
 }

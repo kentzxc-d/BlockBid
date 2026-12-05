@@ -17,6 +17,8 @@ import {
 import { useProfile } from "@/contexts/ProfileContext";
 import InsufficientFundsModal from "@/components/InsufficientFundsModal";
 import { computeBidBondShortfall } from "@/lib/topup-params";
+import Modal from "@/components/ui/Modal";
+import Button, { buttonClasses } from "@/components/ui/Button";
 
 type FieldData = {
   id: string; // matches project_criteria.id
@@ -416,93 +418,106 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
         />
       )}
 
-      {showConfirmModal && project && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
-          <div className="bg-surface rounded-md w-full max-w-md border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-border">
-              <h3 className="font-heading font-bold text-lg text-text-main uppercase tracking-tight flex items-center gap-2">
-                <ExclamationTriangleIcon className="w-5 h-5 text-warning stroke-2" />
-                Confirm Bid Submission
-              </h3>
-            </div>
-
-            <div className="p-6 bg-background space-y-4">
-              <p className="font-mono text-xs text-text-muted leading-relaxed">
-                You are about to submit a formal proposal for <span className="font-bold text-text-main">"{project.title}"</span>.
-              </p>
-
-              <div className="bg-surface border border-border rounded-md p-4 space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="font-mono text-[10px] uppercase tracking-widest text-text-muted">Required Bid Bond (1%)</span>
-                  <span className="font-mono text-xs font-bold text-text-main">₱{(project.budget * 0.01).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-                </div>
-                <div className="flex justify-between items-center pt-3 border-t border-border border-dashed">
-                  <span className="font-mono text-[10px] uppercase tracking-widest text-text-muted">Your Wallet Balance</span>
-                  <span className={`font-mono text-xs font-bold ${onChainBalance < (project.budget * 0.01) ? 'text-danger' : 'text-primary'}`}>
-                    ₱{onChainBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                  </span>
-                </div>
-              </div>
-
-              <p className="font-mono text-[10px] text-text-muted leading-relaxed italic">
-                By confirming, the Bid Bond will be held in escrow. If you win and subsequently withdraw, these funds will be permanently forfeited as a penalty.
-              </p>
-
-              {error && (
-                <div role="alert" className="p-3 bg-danger/10 border border-danger text-danger rounded-md font-mono text-xs font-bold">
-                  {error}
-                </div>
-              )}
-            </div>
-
-            <div className="p-4 bg-surface border-t border-border flex justify-end gap-3">
-              <button
+      {project && (
+        <Modal
+          isOpen={showConfirmModal}
+          onClose={() => setShowConfirmModal(false)}
+          dismissible={!isSubmitting}
+          tone="gold"
+          eyebrow="ESCROW COMMITMENT"
+          title="Confirm Bid Submission"
+          bodyClassName="space-y-4"
+          footer={
+            <>
+              <Button
+                variant="ghost-dark"
                 onClick={() => setShowConfirmModal(false)}
-                className="px-6 py-2.5 bg-background border border-border text-text-main rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-gray-50 transition-colors"
                 disabled={isSubmitting}
               >
-                CANCEL
-              </button>
-              <button
+                Cancel
+              </Button>
+              <Button
+                variant="gold-dark"
                 onClick={executeSubmit}
-                disabled={isSubmitting || onChainBalance < (project.budget * 0.01)}
-                className="px-6 py-2.5 bg-text-main text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-primary transition-colors flex items-center gap-2 disabled:opacity-50"
+                disabled={isSubmitting || onChainBalance < project.budget * 0.01}
               >
                 {isSubmitting ? (
                   <>
-                    <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin flex-shrink-0" />
-                    {isRequestingGas ? "SECURING GAS FEE..." : "PROCESSING ON-CHAIN..."}
+                    <span className="w-3 h-3 border-2 border-secondary/30 border-t-secondary rounded-full animate-spin shrink-0" />
+                    {isRequestingGas ? "Securing Gas Fee..." : "Processing On-Chain..."}
                   </>
-                ) : "CONFIRM_SUBMISSION"}
-              </button>
+                ) : (
+                  "Confirm Submission"
+                )}
+              </Button>
+            </>
+          }
+        >
+          <p className="font-mono text-xs text-slate-300 leading-relaxed">
+            You are about to submit a formal proposal for{" "}
+            <span className="font-bold text-white">&ldquo;{project.title}&rdquo;</span>.
+          </p>
+
+          <div className="bg-surface-deep border border-slate-800 rounded-md p-4 space-y-3 font-mono">
+            <div className="flex justify-between items-center">
+              <span className="text-[11px] uppercase tracking-widest text-slate-400">
+                Required Bid Bond (1%)
+              </span>
+              <span className="text-xs font-bold text-white tabular-nums">
+                ₱{(project.budget * 0.01).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+            <div className="flex justify-between items-center pt-3 border-t border-slate-800 border-dashed">
+              <span className="text-[11px] uppercase tracking-widest text-slate-400">
+                Your Wallet Balance
+              </span>
+              <span
+                className={`text-xs font-bold tabular-nums ${
+                  onChainBalance < project.budget * 0.01 ? "text-red-400" : "text-primary"
+                }`}
+              >
+                ₱{onChainBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              </span>
             </div>
           </div>
-        </div>
+
+          <p className="font-mono text-[11px] text-slate-400 leading-relaxed">
+            By confirming, the Bid Bond will be held in escrow. If you win and subsequently withdraw, these funds will be permanently forfeited as a penalty.
+          </p>
+
+          {error && (
+            <div
+              role="alert"
+              className="p-3 bg-danger/15 border border-danger text-red-300 rounded-md font-mono text-xs font-bold"
+            >
+              {error}
+            </div>
+          )}
+        </Modal>
       )}
 
       {/* Success Modal */}
-      {showSuccess && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
-          <div className="bg-surface rounded-md w-full max-w-md border border-border shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-8 text-center border-t-4 border-t-primary">
-              <div className="w-16 h-16 bg-primary/10 rounded-md flex items-center justify-center mx-auto mb-6 border border-primary/20">
-                <CheckBadgeIcon className="w-8 h-8 text-primary stroke-2" />
-              </div>
-              <h3 className="font-heading font-bold text-2xl text-text-main mb-2 uppercase tracking-tight">TRANSACTION_SUCCESS</h3>
-              <p className="font-mono text-xs text-text-muted mb-8 leading-relaxed uppercase tracking-widest">
-                Payload formatted and transmitted to acquisition ledger.
-              </p>
-
-              <Link
-                href="/dashboard/my-bids"
-                className="inline-flex w-full justify-center py-3.5 bg-text-main text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-primary transition-colors shadow-sm"
-              >
-                VIEW_MY_BIDS
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={showSuccess}
+        onClose={() => router.push("/dashboard/my-bids")}
+        tone="success"
+        eyebrow="ON-CHAIN CONFIRMED"
+        title="Transaction Success"
+        bodyClassName="space-y-4"
+        footer={
+          <Link
+            href="/dashboard/my-bids"
+            className={buttonClasses({ variant: "success-dark", fullWidth: true })}
+          >
+            View My Bids
+          </Link>
+        }
+      >
+        <p className="font-mono text-xs text-slate-300 leading-relaxed">
+          Payload formatted and transmitted to the acquisition ledger. Your 1%
+          refundable bid bond is now locked in smart-contract escrow.
+        </p>
+      </Modal>
     </div>
   );
 }

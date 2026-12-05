@@ -6,6 +6,7 @@ import { CheckCircleIcon, PencilIcon } from "@heroicons/react/24/solid";
 import { usePrivy } from "@privy-io/react-auth";
 import { createClient } from "@/utils/supabase/client";
 import { validateUploadFile } from "@/lib/file-validation";
+import Button from "@/components/ui/Button";
 
 export default function ProfileTab({ user, profile, loadingProfile, refreshProfile }: any) {
   const { getAccessToken } = usePrivy();
@@ -15,7 +16,7 @@ export default function ProfileTab({ user, profile, loadingProfile, refreshProfi
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [contactName, setContactName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
-  
+
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -36,10 +37,10 @@ export default function ProfileTab({ user, profile, loadingProfile, refreshProfi
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    
+
     setIsSaving(true);
     setSaveSuccess(false);
-    
+
     try {
       const token = await getAccessToken();
       const response = await fetch("/api/user/profile", {
@@ -136,18 +137,18 @@ export default function ProfileTab({ user, profile, loadingProfile, refreshProfi
 
   return (
     <div className="bg-surface rounded-none p-6 sm:p-8 border border-border space-y-8 hover:border-text-main transition-colors">
-      
+
       {/* Avatar Section */}
       <div className="flex items-start sm:items-center gap-6 flex-col sm:flex-row">
-        <input 
-          type="file" 
-          ref={fileInputRef} 
-          className="hidden" 
+        <input
+          type="file"
+          ref={fileInputRef}
+          className="hidden"
           accept="image/png,image/jpeg,image/webp"
           onChange={handleAvatarUpload}
         />
-        <div 
-          className={`relative group cursor-pointer ${isUploading ? 'opacity-50 pointer-events-none' : ''}`} 
+        <div
+          className={`relative group cursor-pointer ${isUploading ? 'opacity-50 pointer-events-none' : ''}`}
           onClick={() => fileInputRef.current?.click()}
           title="Upload custom avatar"
         >
@@ -259,13 +260,13 @@ export default function ProfileTab({ user, profile, loadingProfile, refreshProfi
           ) : (
             <span />
           )}
-          <button
+          <Button
             type="submit"
+            variant="navy"
             disabled={isSaving}
-            className="px-6 py-2.5 bg-secondary text-white text-xs font-mono font-bold tracking-widest rounded-md transition-all shadow-sm hover:bg-secondary-hover hover:text-primary hover:shadow-md hover:-translate-y-0.5 uppercase flex items-center gap-2 disabled:opacity-50"
           >
-            {isSaving ? "Sealing..." : "Save_Changes"}
-          </button>
+            {isSaving ? "Sealing..." : "Save Changes"}
+          </Button>
         </div>
       </form>
     </div>

@@ -17,6 +17,7 @@ import {
     TOPUP_MAX_AMOUNT,
     TOPUP_MIN_AMOUNT,
 } from "@/lib/topup-params";
+import Button from "@/components/ui/Button";
 
 export type TopUpMethod = "card" | "gcash";
 
@@ -718,10 +719,12 @@ export default function EscrowTopUpCheckout({
                         )}
 
                         <div className="space-y-3">
-                            <button
+                            <Button
                                 type="submit"
+                                variant="navy"
+                                size="lg"
+                                fullWidth
                                 disabled={isSubmitting || numericAmount < TOPUP_MIN_AMOUNT}
-                                className="w-full py-3.5 px-5 rounded-full bg-secondary text-white text-sm font-semibold tracking-wide hover:bg-secondary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
                             >
                                 {isSubmitting ? (
                                     "Processing..."
@@ -736,7 +739,7 @@ export default function EscrowTopUpCheckout({
                                         {formatNumber(breakdown.totalDue)}
                                     </>
                                 )}
-                            </button>
+                            </Button>
 
                             <p className="text-xs text-slate-500 leading-relaxed">
                                 Secured by PayMongo. Card numbers are tokenized directly in your

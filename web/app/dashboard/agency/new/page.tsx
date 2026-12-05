@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePrivy } from "@privy-io/react-auth";
+import Button from "@/components/ui/Button";
 import { 
   ArrowLeftIcon, 
   TrashIcon, 
@@ -453,14 +454,16 @@ export default function CreateAcquisitionPage() {
           </div>
 
           {/* Add Criteria Button */}
-          <button 
-            type="button" 
-            onClick={handleAddCriteria} 
-            className="w-full flex items-center justify-center gap-2 py-4 border border-dashed border-border text-text-muted font-mono text-xs font-bold tracking-widest uppercase hover:border-primary hover:text-primary hover:bg-primary/5 transition-all"
+          <Button
+            type="button"
+            variant="dashed"
+            size="lg"
+            fullWidth
+            onClick={handleAddCriteria}
           >
             <PlusIcon className="w-4 h-4 stroke-2" />
-            Append_Criteria
-          </button>
+            Append Criteria
+          </Button>
         </div>
 
         {/* Publish Action */}
@@ -470,24 +473,23 @@ export default function CreateAcquisitionPage() {
               [ ERROR: {submitError} ]
             </div>
           )}
-          <button 
+          <Button
             onClick={handleSubmit}
+            variant="gold"
+            size="lg"
+            fullWidth
             disabled={!isValid || isSubmitting}
-            className={`w-full py-5 text-sm font-mono font-bold tracking-widest uppercase shadow-md rounded-md transition-all flex items-center justify-center gap-3 ${
-              isValid && !isSubmitting
-                ? "bg-primary text-white hover:bg-primary-hover hover:-translate-y-0.5 border border-primary shadow-primary/20" 
-                : "bg-surface text-text-muted border border-border cursor-not-allowed opacity-50"
-            }`}
+            className="py-4 text-sm"
           >
             {isSubmitting ? (
-              <span className="animate-pulse">[ PUBLISHING... ]</span>
+              <span className="animate-pulse">Publishing...</span>
             ) : (
               <>
                 <CheckCircleIcon className="w-5 h-5 stroke-2" />
-                [ PUBLISH_ACQUISITION_REQUEST ]
+                Publish Acquisition Request
               </>
             )}
-          </button>
+          </Button>
           {!isValid && (
             <p className="text-center text-[10px] font-mono font-bold text-danger tracking-widest uppercase mt-4">
               {totalWeight !== 100 

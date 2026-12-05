@@ -19,6 +19,8 @@ import {
   BanknotesIcon,
 } from "@heroicons/react/24/outline";
 import { useProfile } from "@/contexts/ProfileContext";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
 
 export default function DashboardSidebar() {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
@@ -175,37 +177,37 @@ export default function DashboardSidebar() {
 
       </div>
 
-      {/* Brutalist Upgrade Modal */}
-      {upgradeModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-          <div className="bg-secondary border-2 border-primary rounded-md p-8 max-w-md w-full shadow-[8px_8px_0_0_theme(colors.primary)] animate-in fade-in zoom-in duration-200">
-            <h3 className="font-heading text-xl font-black text-primary uppercase tracking-widest mb-4">
-              [ ROLE_UPGRADE_REQUIRED ]
-            </h3>
-            <div className="w-full h-px bg-border-inverse/30 mb-6"></div>
-            <p className="font-hexco text-sm text-text-inverse-muted mb-8 leading-relaxed">
-              {upgradeMessage}
-            </p>
-            <div className="flex gap-4">
-               <button
-                onClick={() => setUpgradeModalOpen(false)}
-                className="flex-1 py-3 px-4 font-hexco text-xs rounded-md font-bold text-text-inverse-muted bg-surface-inverse hover:text-white transition-colors uppercase tracking-widest text-center"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  setUpgradeModalOpen(false);
-                  router.push("/dashboard/settings");
-                }}
-                className="flex-1 py-3 px-4 font-hexco text-xs rounded-md font-bold text-background bg-primary hover:bg-primary-light transition-colors uppercase tracking-widest text-center"
-              >
-                Go to Settings
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Role Upgrade Modal */}
+      <Modal
+        isOpen={upgradeModalOpen}
+        onClose={() => setUpgradeModalOpen(false)}
+        tone="gold"
+        eyebrow="ROLE UPGRADE"
+        title="Verified Account Required"
+        footer={
+          <>
+            <Button
+              variant="ghost-dark"
+              onClick={() => setUpgradeModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="gold-dark"
+              onClick={() => {
+                setUpgradeModalOpen(false);
+                router.push("/dashboard/settings");
+              }}
+            >
+              Go to Settings
+            </Button>
+          </>
+        }
+      >
+        <p className="font-mono text-xs text-slate-300 leading-relaxed">
+          {upgradeMessage}
+        </p>
+      </Modal>
     </>
   );
 }

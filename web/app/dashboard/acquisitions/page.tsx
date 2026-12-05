@@ -5,16 +5,17 @@ import { useState, useMemo, useEffect } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { useProfile } from "@/contexts/ProfileContext";
 import Link from "next/link";
-import { 
-  BuildingOfficeIcon, 
-  AcademicCapIcon, 
-  UserGroupIcon, 
+import {
+  BuildingOfficeIcon,
+  AcademicCapIcon,
+  UserGroupIcon,
   FunnelIcon,
   MagnifyingGlassIcon,
   ArrowRightIcon,
   DocumentTextIcon
 } from "@heroicons/react/24/outline";
 import AcquisitionCard from "@/components/AcquisitionCard";
+import Button, { buttonClasses } from "@/components/ui/Button";
 
 export default function ActiveSolicitationsPage() {
   const { user } = usePrivy();
@@ -43,15 +44,15 @@ export default function ActiveSolicitationsPage() {
 
   const filteredSolicitations = useMemo(() => {
     return activeSolicitations.filter(solicitation => {
-      const matchesSearch = solicitation.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                            solicitation.id.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch = solicitation.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        solicitation.id.toLowerCase().includes(searchQuery.toLowerCase());
       return matchesSearch; // Ignoring sector filter for now since it's not in our schema
     });
   }, [searchQuery, activeSolicitations]);
 
   return (
     <div className="py-6 px-4 md:py-10 md:px-8 max-w-6xl mx-auto w-full space-y-8">
-      
+
       {/* Header */}
       <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-border pb-6">
         <div>
@@ -62,14 +63,14 @@ export default function ActiveSolicitationsPage() {
             Browse and bid on open item acquisitions across all sectors.
           </p>
         </div>
-        
+
         {/* Search & Filter */}
         <div className="flex items-center gap-3">
           <div className="relative">
             <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted stroke-2" />
-            <input 
-              type="text" 
-              placeholder="SEARCH_LEDGER..." 
+            <input
+              type="text"
+              placeholder="SEARCH_LEDGER..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-10 pr-4 py-2.5 rounded-md border border-border focus:border-text-main outline-none transition-colors text-xs font-mono font-bold tracking-widest w-full md:w-64 placeholder:text-text-muted uppercase"
@@ -110,18 +111,19 @@ export default function ActiveSolicitationsPage() {
             <h3 className="font-bold text-text-main font-heading text-lg mb-1 uppercase">No records found</h3>
             <p className="text-text-muted font-mono text-xs uppercase tracking-widest">Query returned zero matching solicitations.</p>
             {(searchQuery.length > 0 || selectedSector !== "All") && (
-              <button 
+              <Button
+                variant="navy"
+                className="mt-6"
                 onClick={() => { setSearchQuery(""); setSelectedSector("All"); }}
-                className="mt-6 px-6 py-2.5 bg-text-main text-white text-xs font-mono font-bold tracking-widest rounded-none hover:bg-primary transition-colors uppercase"
               >
-                Clear_Filters
-              </button>
+                Clear Filters
+              </Button>
             )}
           </div>
         ) : (
           filteredSolicitations.map((solicitation) => {
             const daysLeft = Math.max(0, Math.ceil((new Date(solicitation.deadline).getTime() - new Date().getTime()) / (1000 * 3600 * 24)));
-            
+
             let actionButton;
             if (solicitation.requestor_id === user?.id) {
               actionButton = (
@@ -137,14 +139,20 @@ export default function ActiveSolicitationsPage() {
               );
             } else if (profile?.verification_status !== 'verified') {
               actionButton = (
-                <Link href={`/dashboard/verify`} className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-orange-600 text-white font-mono text-xs font-bold tracking-widest rounded-md transition-all shadow-sm hover:bg-orange-700 hover:shadow-md hover:-translate-y-0.5 uppercase w-full sm:w-auto">
-                  VERIFY_TO_BID <ArrowRightIcon className="w-4 h-4 stroke-2" />
+                <Link
+                  href={`/dashboard/verify`}
+                  className={buttonClasses({ variant: "gold", className: "w-full sm:w-auto" })}
+                >
+                  Verify to Bid <ArrowRightIcon className="w-4 h-4 stroke-2" />
                 </Link>
               );
             } else {
               actionButton = (
-                <Link href={`/dashboard/acquisitions/${solicitation.id}/bid`} className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-secondary text-white font-mono text-xs font-bold tracking-widest rounded-md transition-all shadow-sm hover:bg-secondary-hover hover:text-primary hover:shadow-md hover:-translate-y-0.5 uppercase w-full sm:w-auto">
-                  SUBMIT_BID <ArrowRightIcon className="w-4 h-4 stroke-2" />
+                <Link
+                  href={`/dashboard/acquisitions/${solicitation.id}/bid`}
+                  className={buttonClasses({ variant: "navy", className: "w-full sm:w-auto" })}
+                >
+                  Submit Bid <ArrowRightIcon className="w-4 h-4 stroke-2" />
                 </Link>
               );
             }

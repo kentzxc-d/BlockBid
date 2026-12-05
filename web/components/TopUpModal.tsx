@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { usePrivy } from "@privy-io/react-auth";
-import { XMarkIcon, CurrencyDollarIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
 
 export default function TopUpModal() {
   const { user, getAccessToken } = usePrivy();
@@ -16,9 +18,15 @@ export default function TopUpModal() {
       setErrorMsg(null);
       setIsOpen(true);
     };
-    window.addEventListener('open-topup-modal', handleOpen);
-    return () => window.removeEventListener('open-topup-modal', handleOpen);
+    window.addEventListener("open-topup-modal", handleOpen);
+    return () => window.removeEventListener("open-topup-modal", handleOpen);
   }, []);
+
+  const handleClose = () => {
+    if (isLoading) return;
+    setIsOpen(false);
+    setErrorMsg(null);
+  };
 
   const handleTopUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,22 +52,20 @@ export default function TopUpModal() {
         return;
       }
 
-      // We call the API route to generate the PayMongo Link
-      const response = await fetch('/api/checkout/paymongo', {
-        method: 'POST',
+      const response = await fetch("/api/checkout/paymongo", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           amount: Number(amount),
           userAddress,
-        })
+        }),
       });
 
       const data = await response.json();
       if (response.ok && data.url) {
-        // Redirect to PayMongo payment link
         window.location.href = data.url;
       } else {
         setErrorMsg(data.error || "Failed to create payment link.");
@@ -72,92 +78,90 @@ export default function TopUpModal() {
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-surface border border-border rounded-md shadow-2xl w-full max-w-md overflow-hidden relative animate-in fade-in zoom-in-95 duration-200">
-        
-
-        
-        <div className="flex items-center justify-between p-6 border-b border-border">
-          <h2 className="text-xl font-heading font-bold text-text-main uppercase flex items-center gap-2 tracking-tight">
-            <CurrencyDollarIcon className="w-6 h-6 text-primary" />
-            [ Escrow_Top_Up ]
-          </h2>
-          <button 
-            onClick={() => {
-              setIsOpen(false);
-              setErrorMsg(null);
-            }}
-            className="text-text-muted hover:text-red-500 transition-colors p-1"
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      dismissible={!isLoading}
+      tone="gold"
+      eyebrow="ESCROW TOP UP"
+      title="Fund Embedded Wallet"
+      footer={
+        <>
+          <Button variant="ghost-dark" onClick={handleClose} disabled={isLoading}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="topup-modal-form"
+            variant="gold-dark"
+            disabled={isLoading || !amount}
           >
-            <XMarkIcon className="w-5 h-5 stroke-2" />
-          </button>
+            {isLoading ? "Processing Link..." : "Pay via PayMongo"}
+            {!isLoading && <ArrowRightIcon className="w-4 h-4 stroke-2" />}
+          </Button>
+        </>
+      }
+    >
+      <form id="topup-modal-form" onSubmit={handleTopUp} className="space-y-5">
+        <div className="space-y-2.5">
+          <label className="text-[11px] font-mono font-bold tracking-widest text-slate-400 uppercase block">
+            Amount (PHP)
+          </label>
+          <div className="relative">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-primary font-bold font-heading text-lg">
+              ₱
+            </span>
+            <input
+              type="number"
+              min="100"
+              step="1"
+              required
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              placeholder="1000"
+              className="w-full bg-surface-deep border border-slate-700 text-white text-lg font-bold font-mono pl-10 pr-4 py-3 rounded-md focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all placeholder:text-slate-600"
+            />
+          </div>
+          <p className="text-[11px] font-mono text-slate-400 leading-relaxed">
+            Funds convert 1:1 to PHPB tokens in your embedded wallet.
+          </p>
         </div>
 
-        <form onSubmit={handleTopUp} className="p-6 space-y-6">
-          <div className="space-y-3">
-            <label className="text-xs font-mono font-bold tracking-widest text-text-muted uppercase block">
-              Amount (PHP)
-            </label>
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted font-bold font-heading text-lg">₱</span>
-              <input
-                type="number"
-                min="100"
-                step="1"
-                required
-                value={amount}
-                onChange={(e) => {
-                  setAmount(e.target.value);
-                  if (errorMsg) setErrorMsg(null);
-                }}
-                placeholder="1000"
-                className="w-full bg-background border border-border text-text-main text-lg font-bold font-mono pl-10 pr-4 py-3 rounded focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
-              />
-            </div>
-            <p className="text-[10px] font-mono text-text-muted tracking-widest uppercase">
-              * Funds will be converted 1:1 to BlockBidTokens in your embedded wallet.
-            </p>
+        <div className="bg-primary/10 border border-primary/30 rounded-md p-4 flex flex-col gap-2 font-mono text-xs">
+          <div className="flex items-center justify-between uppercase tracking-wider text-slate-200">
+            <span>Subtotal</span>
+            <span className="font-bold tabular-nums">
+              ₱ {amount ? Number(amount).toFixed(2) : "0.00"}
+            </span>
           </div>
-
-          <div className="bg-primary/10 border border-primary/20 rounded p-4 flex flex-col gap-2">
-            <div className="flex items-center justify-between text-xs font-mono font-bold uppercase tracking-widest text-text-main">
-              <span>Subtotal:</span>
-              <span>₱ {amount ? Number(amount).toFixed(2) : "0.00"}</span>
-            </div>
-            <div className="flex items-center justify-between text-xs font-mono font-bold uppercase tracking-widest text-text-muted">
-              <span>Platform Fee (2.5%):</span>
-              <span>₱ {amount ? (Number(amount) * 0.025).toFixed(2) : "0.00"}</span>
-            </div>
-            <div className="w-full h-px bg-primary/20 my-1" />
-            <div className="flex items-center justify-between text-sm font-mono font-bold uppercase tracking-widest text-primary">
-              <span>Total to Pay:</span>
-              <span>₱ {amount ? (Number(amount) * 1.025).toFixed(2) : "0.00"}</span>
-            </div>
+          <div className="flex items-center justify-between uppercase tracking-wider text-slate-400">
+            <span>Platform Fee (2.5%)</span>
+            <span className="font-bold tabular-nums">
+              ₱ {amount ? (Number(amount) * 0.025).toFixed(2) : "0.00"}
+            </span>
           </div>
+          <div className="w-full h-px bg-primary/25 my-1" />
+          <div className="flex items-center justify-between text-sm font-bold uppercase tracking-wider text-primary">
+            <span>Total to Pay</span>
+            <span className="tabular-nums">
+              ₱ {amount ? (Number(amount) * 1.025).toFixed(2) : "0.00"}
+            </span>
+          </div>
+        </div>
 
-          {errorMsg && (
-            <div
-              role="alert"
-              className="rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-mono text-red-400"
-            >
-              {errorMsg}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={isLoading || !amount}
-            className="w-full flex items-center justify-center gap-2 bg-secondary text-white disabled:opacity-50 disabled:cursor-not-allowed py-3.5 rounded-md font-mono text-xs font-bold uppercase tracking-widest transition-all shadow-sm hover:bg-secondary-hover hover:text-primary hover:shadow-md hover:-translate-y-0.5"
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-md border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs font-mono text-red-400"
           >
-            {isLoading ? "PROCESSING_LINK..." : "PROCEED_TO_PAYMONGO (QRPh)"} 
-            {!isLoading && <ArrowRightIcon className="w-4 h-4 stroke-2" />}
-          </button>
-        </form>
-
-      </div>
-    </div>
+            {errorMsg}
+          </div>
+        )}
+      </form>
+    </Modal>
   );
 }

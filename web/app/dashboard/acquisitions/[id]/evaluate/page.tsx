@@ -7,6 +7,8 @@ import { createWalletClient, custom } from "viem";
 import { activeChain } from "@/utils/network";
 import { BlockBidABI } from "@/lib/abi";
 import { useProfile } from "@/contexts/ProfileContext";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
 import { 
   ArrowLeftIcon,
   SparklesIcon,
@@ -531,93 +533,103 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
       {/* MODALS */}
 
       {/* View Proposal Modal */}
-      {viewingProposalFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
-          <div className="bg-surface w-full max-w-2xl border border-border rounded-md overflow-hidden shadow-2xl flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-5 border-b border-border flex justify-between items-center bg-background">
-              <h3 className="font-mono text-sm font-bold tracking-widest text-text-main uppercase">
-                [ PROPOSAL_DATA: {getAliasForBidId(viewingProposalFor)} ]
-              </h3>
-              <button onClick={() => setViewingProposalFor(null)} className="text-text-muted hover:text-text-main transition-colors p-1">
-                <XMarkIcon className="w-5 h-5 stroke-2" />
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto font-mono text-sm text-text-main whitespace-pre-wrap leading-relaxed">
-              {getProposalTextForBidId(viewingProposalFor)}
-            </div>
-          </div>
+      <Modal
+        isOpen={Boolean(viewingProposalFor)}
+        onClose={() => setViewingProposalFor(null)}
+        tone="neutral"
+        size="xl"
+        eyebrow="PROPOSAL DATA"
+        title={viewingProposalFor ? getAliasForBidId(viewingProposalFor) : "Proposal"}
+        footer={
+          <Button variant="ghost-dark" onClick={() => setViewingProposalFor(null)}>
+            Close
+          </Button>
+        }
+      >
+        <div className="font-mono text-xs text-slate-200 whitespace-pre-wrap leading-relaxed bg-surface-deep border border-slate-800 rounded-md p-4">
+          {viewingProposalFor ? getProposalTextForBidId(viewingProposalFor) : ""}
         </div>
-      )}
+      </Modal>
 
       {/* Award Confirmation Modal */}
-      {awardingBidFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
-          <div className="bg-surface w-full max-w-md border border-primary rounded-md shadow-2xl animate-in fade-in zoom-in-95 duration-200 p-8 text-center">
-            <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-primary/20">
-              <EyeIcon className="w-8 h-8 text-primary stroke-2" />
-            </div>
-            <h3 className="font-heading font-bold text-xl text-text-main mb-2 tracking-tight uppercase">DECRYPT_IDENTITY_&_AWARD</h3>
-            <p className="font-mono text-xs text-text-muted mb-8 leading-relaxed tracking-widest uppercase">
-              Awarding this contract will permanently decrypt the supplier's real identity and write the award to the Polygon ledger. This action is irreversible.
-            </p>
-            
-            <div className="flex gap-3">
-              <button 
-                onClick={() => setAwardingBidFor(null)}
-                className="flex-1 py-3 bg-background border border-border rounded-md text-text-muted hover:text-text-main hover:bg-surface font-mono text-xs font-bold tracking-widest uppercase transition-colors"
-              >
-                CANCEL
-              </button>
-              <button 
-                onClick={() => confirmAward(awardingBidFor)}
-                disabled={isAwarding}
-                className="flex-1 py-3 bg-primary text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-primary-hover transition-colors shadow-sm disabled:opacity-50"
-              >
-                {isAwarding ? "PROCESSING..." : "CONFIRM_AWARD"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={Boolean(awardingBidFor)}
+        onClose={() => setAwardingBidFor(null)}
+        dismissible={!isAwarding}
+        tone="gold"
+        eyebrow="IRREVERSIBLE ACTION"
+        title="Decrypt Identity & Award Contract"
+        footer={
+          <>
+            <Button
+              variant="ghost-dark"
+              onClick={() => setAwardingBidFor(null)}
+              disabled={isAwarding}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="gold-dark"
+              onClick={() => awardingBidFor && confirmAward(awardingBidFor)}
+              disabled={isAwarding}
+            >
+              {isAwarding ? "Processing..." : "Confirm Award"}
+            </Button>
+          </>
+        }
+      >
+        <p className="font-mono text-xs text-slate-300 leading-relaxed">
+          Awarding this contract will permanently decrypt the supplier&apos;s
+          real identity and write the award to the Polygon ledger. This action
+          is irreversible.
+        </p>
+      </Modal>
 
       {/* Reject Confirmation Modal */}
-      {rejectingBidFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
-          <div className="bg-surface w-full max-w-md border border-danger rounded-md shadow-2xl animate-in fade-in zoom-in-95 duration-200 p-8 text-center">
-            <div className="w-16 h-16 bg-danger/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-danger/20">
-              <ExclamationCircleIcon className="w-8 h-8 text-danger stroke-2" />
-            </div>
-            <h3 className="font-heading font-bold text-xl text-text-main mb-2 tracking-tight uppercase">DISQUALIFY_BID</h3>
-            <p className="font-mono text-xs text-text-muted mb-6 leading-relaxed tracking-widest uppercase">
-              Please provide a brief reason for disqualification. This will be sent to the supplier anonymously.
-            </p>
-            
-            <textarea 
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="E.g. Proposal does not meet minimum technical specifications..."
-              className="w-full bg-background border border-border rounded-md p-3 text-sm font-mono text-text-main focus:outline-none focus:border-danger transition-colors mb-6 resize-none placeholder:text-text-muted/50"
-              rows={3}
-            />
+      <Modal
+        isOpen={Boolean(rejectingBidFor)}
+        onClose={() => {
+          setRejectingBidFor(null);
+          setRejectReason("");
+        }}
+        tone="danger"
+        eyebrow="DISQUALIFY BID"
+        title="Disqualify Supplier Proposal"
+        bodyClassName="space-y-4"
+        footer={
+          <>
+            <Button
+              variant="ghost-dark"
+              onClick={() => {
+                setRejectingBidFor(null);
+                setRejectReason("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger-dark"
+              onClick={() => rejectingBidFor && confirmReject(rejectingBidFor)}
+              disabled={!rejectReason.trim()}
+            >
+              Disqualify
+            </Button>
+          </>
+        }
+      >
+        <p className="font-mono text-xs text-slate-300 leading-relaxed">
+          Provide a brief reason for disqualification. This notice will be sent
+          to the supplier anonymously.
+        </p>
 
-            <div className="flex gap-3">
-              <button 
-                onClick={() => { setRejectingBidFor(null); setRejectReason(""); }}
-                className="flex-1 py-3 bg-background border border-border rounded-md text-text-muted hover:text-text-main font-mono text-xs font-bold tracking-widest uppercase transition-colors"
-              >
-                CANCEL
-              </button>
-              <button 
-                onClick={() => confirmReject(rejectingBidFor!)}
-                disabled={!rejectReason.trim()}
-                className="flex-1 py-3 bg-danger text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-danger/90 transition-colors disabled:opacity-50"
-              >
-                DISQUALIFY
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+        <textarea
+          value={rejectReason}
+          onChange={(e) => setRejectReason(e.target.value)}
+          placeholder="E.g. Proposal does not meet minimum technical specifications..."
+          className="w-full bg-surface-deep border border-slate-700 rounded-md p-3 text-xs font-mono text-white focus:outline-none focus:border-danger transition-colors resize-none placeholder:text-slate-500"
+          rows={3}
+        />
+      </Modal>
     </div>
   );
 }

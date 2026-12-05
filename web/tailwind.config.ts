@@ -11,16 +11,24 @@ const config: Config = {
       colors: {
         primary: "#FACC15", /* Bright Gold */
         "primary-hover": "#EAB308",
+        "primary-light": "#FDE047",
         secondary: "#0B132B", /* Midnight Navy */
         "secondary-hover": "#16264A",
         background: "#F9F9F6", /* Parchment White */
         surface: "#FFFFFF",
+        "surface-inverse": "#111C38",
+        "surface-deep": "#070D1F",
         "text-main": "#0B132B",
         "text-muted": "#4A5568",
         "text-inverse": "#F9F9F6",
         "text-inverse-muted": "#A0AEC0",
         border: "#CBD5E1",
         "border-inverse": "#1E293B",
+        danger: "#EF4444",
+        "danger-hover": "#DC2626",
+        warning: "#F59E0B",
+        success: "#10B981",
+        "success-hover": "#059669",
         // Landing Page Specific Colors
         'bb-dark': '#0f172a',
         'bb-darker': '#020617',

@@ -15,6 +15,8 @@ import {
   ExclamationTriangleIcon
 } from "@heroicons/react/24/outline";
 import AcquisitionCard from "@/components/AcquisitionCard";
+import Modal from "@/components/ui/Modal";
+import Button from "@/components/ui/Button";
 
 const BrutalistTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
@@ -235,27 +237,25 @@ export default function AdminOverview() {
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <button
-                      type="button"
+                    <Button
+                      variant="success"
                       onClick={() => handleAction(project.id, 'approve')}
                       disabled={processingId === project.id}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-emerald-700 transition-colors disabled:opacity-50"
                     >
                       <CheckCircleIcon className="w-4 h-4 stroke-2" />
-                      {processingId === project.id ? "PROCESSING..." : "APPROVE"}
-                    </button>
-                    <button
-                      type="button"
+                      {processingId === project.id ? "Processing..." : "Approve"}
+                    </Button>
+                    <Button
+                      variant="danger-outline"
                       onClick={() => {
                         setRejectingProject(project);
                         setRejectReason("");
                       }}
                       disabled={processingId === project.id}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-surface border border-danger/40 text-danger rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-danger hover:text-white transition-colors disabled:opacity-50"
                     >
                       <XCircleIcon className="w-4 h-4 stroke-2" />
-                      REJECT
-                    </button>
+                      Reject
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -264,49 +264,60 @@ export default function AdminOverview() {
         </div>
 
         {/* Reject Reason Modal */}
-        {rejectingProject && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-secondary/80 backdrop-blur-sm">
-            <div role="dialog" aria-modal="true" className="bg-surface w-full max-w-md border border-danger rounded-md shadow-2xl p-6 space-y-4">
-              <div className="flex items-center gap-2 text-danger">
-                <ExclamationTriangleIcon className="w-5 h-5 stroke-2" />
-                <h3 className="font-heading font-bold text-lg uppercase tracking-tight">
-                  Reject Acquisition
-                </h3>
-              </div>
-              <p className="font-mono text-xs text-text-muted uppercase tracking-widest leading-relaxed">
-                Rejecting <strong className="text-text-main">{rejectingProject.title}</strong>. Provide the compliance reason recorded on audit trail:
-              </p>
-              <textarea
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                rows={4}
-                placeholder="Enter rejection reason..."
-                className="w-full bg-background border border-border rounded-md p-3 font-mono text-xs text-text-main focus:outline-none focus:border-danger resize-none"
-              />
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRejectingProject(null);
-                    setRejectReason("");
-                  }}
-                  disabled={processingId === rejectingProject.id}
-                  className="px-5 py-2.5 bg-background border border-border rounded-md font-mono text-xs font-bold tracking-widest uppercase text-text-main hover:bg-gray-50 disabled:opacity-50"
-                >
-                  CANCEL
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAction(rejectingProject.id, 'reject', rejectReason)}
-                  disabled={processingId === rejectingProject.id || !rejectReason.trim()}
-                  className="px-5 py-2.5 bg-danger text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-danger/90 disabled:opacity-50"
-                >
-                  {processingId === rejectingProject.id ? "REJECTING..." : "CONFIRM_REJECTION"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <Modal
+          isOpen={Boolean(rejectingProject)}
+          onClose={() => {
+            setRejectingProject(null);
+            setRejectReason("");
+          }}
+          dismissible={!rejectingProject || processingId !== rejectingProject.id}
+          tone="danger"
+          eyebrow="COMPLIANCE REJECTION"
+          title="Reject Acquisition Request"
+          bodyClassName="space-y-4"
+          footer={
+            <>
+              <Button
+                variant="ghost-dark"
+                onClick={() => {
+                  setRejectingProject(null);
+                  setRejectReason("");
+                }}
+                disabled={Boolean(rejectingProject && processingId === rejectingProject.id)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger-dark"
+                onClick={() =>
+                  rejectingProject &&
+                  handleAction(rejectingProject.id, "reject", rejectReason)
+                }
+                disabled={
+                  Boolean(rejectingProject && processingId === rejectingProject.id) ||
+                  !rejectReason.trim()
+                }
+              >
+                {rejectingProject && processingId === rejectingProject.id
+                  ? "Rejecting..."
+                  : "Confirm Rejection"}
+              </Button>
+            </>
+          }
+        >
+          <p className="font-mono text-xs text-slate-300 leading-relaxed">
+            Rejecting{" "}
+            <strong className="text-white">{rejectingProject?.title}</strong>.
+            Provide the compliance reason recorded on the audit trail:
+          </p>
+          <textarea
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            rows={4}
+            placeholder="Enter rejection reason..."
+            className="w-full bg-surface-deep border border-slate-700 rounded-md p-3 font-mono text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-danger resize-none"
+          />
+        </Modal>
 
         {/* Temporary Funding Section */}
         <div className="mb-12 bg-surface rounded-md p-6 border-2 border-primary/30 shadow-[4px_4px_0px_0px_rgba(59,130,246,0.1)]">
@@ -368,13 +379,14 @@ export default function AdminOverview() {
               required 
               className="w-full md:w-32 bg-background border border-border rounded-md p-3 text-sm font-mono text-text-main focus:outline-none focus:border-primary"
             />
-            <button 
+            <Button
               name="submitBtn"
-              type="submit" 
-              className="px-6 py-3 bg-primary text-white rounded-md font-mono text-xs font-bold tracking-widest uppercase hover:bg-primary-hover transition-colors shadow-sm"
+              type="submit"
+              variant="gold"
+              size="lg"
             >
-              SEND POL
-            </button>
+              Send POL
+            </Button>
           </form>
         </div>
 

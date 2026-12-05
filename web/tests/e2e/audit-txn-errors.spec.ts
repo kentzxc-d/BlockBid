@@ -54,7 +54,7 @@ test("[TC-AUD-01] Public Portal and My Bids display authentic on-chain hashes, a
     await expect(
       supPage.getByText("Enterprise Cloud Backup Hardware")
     ).toBeVisible();
-    await supPage.getByRole("button", { name: /VIEW_DETAILS/i }).first().click();
+    await supPage.getByRole("button", { name: /VIEW[_ ]DETAILS/i }).first().click();
 
     await expect(
       supPage.getByText(
@@ -144,7 +144,7 @@ test("[TC-AUD-03] Submitted bids, AI evaluations, and portal audit records are i
     await expect(
       supPage.getByText("Enterprise Cloud Backup Hardware")
     ).toBeVisible();
-    await supPage.getByRole("button", { name: /VIEW_DETAILS/i }).first().click();
+    await supPage.getByRole("button", { name: /VIEW[_ ]DETAILS/i }).first().click();
 
     await expect(
       supPage.getByRole("button", {
@@ -260,8 +260,8 @@ test("[TC-TXN-01] Concurrent dual-page over-allocation race by SUP-003 (80k + 50
     await pageB.getByPlaceholder("INPUT_DELIVERY_TIME...").fill("25 days");
     await pageB.getByRole("button", { name: /EXECUTE_PROPOSAL/i }).click();
 
-    const confirmA = pageA.getByRole("button", { name: /CONFIRM_SUBMISSION/i });
-    const confirmB = pageB.getByRole("button", { name: /CONFIRM_SUBMISSION/i });
+    const confirmA = pageA.getByRole("button", { name: /CONFIRM[_ ]SUBMISSION/i });
+    const confirmB = pageB.getByRole("button", { name: /CONFIRM[_ ]SUBMISSION/i });
     await expect(confirmA).toBeVisible();
     await expect(confirmB).toBeVisible();
 
@@ -350,8 +350,8 @@ test("[TC-TXN-02] Concurrent valid dual-page bids by SUP-004 (40k + 30k vs 100k 
     await pageB.getByPlaceholder("INPUT_DELIVERY_TIME...").fill("12 days");
     await pageB.getByRole("button", { name: /EXECUTE_PROPOSAL/i }).click();
 
-    const confirmA = pageA.getByRole("button", { name: /CONFIRM_SUBMISSION/i });
-    const confirmB = pageB.getByRole("button", { name: /CONFIRM_SUBMISSION/i });
+    const confirmA = pageA.getByRole("button", { name: /CONFIRM[_ ]SUBMISSION/i });
+    const confirmB = pageB.getByRole("button", { name: /CONFIRM[_ ]SUBMISSION/i });
     await expect(confirmA).toBeVisible();
     await expect(confirmB).toBeVisible();
 
@@ -425,9 +425,9 @@ test("[TC-TXN-03] Rapid double-click disables submission button immediately and 
   const modal = page
     .locator("div.fixed")
     .filter({ hasText: "Confirm Bid Submission" });
-  const submitBtn = modal.locator("button").nth(1);
+  const submitBtn = modal.getByRole("button", { name: /CONFIRM[_ ]SUBMISSION/i });
   await expect(submitBtn).toBeVisible();
-  await expect(submitBtn).toHaveText(/CONFIRM_SUBMISSION/i);
+  await expect(submitBtn).toHaveText(/CONFIRM[_ ]SUBMISSION/i);
   await expect(submitBtn).toBeEnabled();
 
   await submitBtn.click({ noWaitAfter: true });
@@ -439,7 +439,7 @@ test("[TC-TXN-03] Rapid double-click disables submission button immediately and 
   );
 
   // Forced second rapid click while disabled must not submit a duplicate bond or bid
-  await submitBtn.click({ force: true, timeout: 1000 }).catch(() => {});
+  await submitBtn.click({ force: true, timeout: 1000 }).catch(() => { });
 
   await expect
     .poll(
@@ -499,7 +499,7 @@ test("[TC-ERR-01] DB failure shows clean error with zero orphan project, and ret
       (r) =>
         r.url().includes("/api/acquisitions") && r.request().method() === "POST"
     ),
-    page.getByRole("button", { name: /PUBLISH_ACQUISITION_REQUEST/i }).click(),
+    page.getByRole("button", { name: /PUBLISH[_ ]ACQUISITION[_ ]REQUEST/i }).click(),
   ]);
   expect(failRes.status()).toBeGreaterThanOrEqual(400);
 
@@ -529,7 +529,7 @@ test("[TC-ERR-01] DB failure shows clean error with zero orphan project, and ret
       (r) =>
         r.url().includes("/api/acquisitions") && r.request().method() === "POST"
     ),
-    page.getByRole("button", { name: /PUBLISH_ACQUISITION_REQUEST/i }).click(),
+    page.getByRole("button", { name: /PUBLISH[_ ]ACQUISITION[_ ]REQUEST/i }).click(),
   ]);
   expect(retryRes.status()).toBe(201);
 
@@ -636,7 +636,7 @@ test("[TC-ERR-03] AI Enhance failure on /dashboard/agency/new preserves draft de
       (r) =>
         r.url().includes("/api/acquisitions") && r.request().method() === "POST"
     ),
-    page.getByRole("button", { name: /PUBLISH_ACQUISITION_REQUEST/i }).click(),
+    page.getByRole("button", { name: /PUBLISH[_ ]ACQUISITION[_ ]REQUEST/i }).click(),
   ]);
   expect(submitRes.status()).toBe(201);
 });

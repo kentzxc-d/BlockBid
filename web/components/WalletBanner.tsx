@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useProfile } from "@/contexts/ProfileContext";
 import { ArrowDownIcon, ArrowUpIcon } from "@heroicons/react/24/solid";
+import Button from "@/components/ui/Button";
 import { createPublicClient, http, formatEther } from "viem";
 import { activeChain } from "@/utils/network";
 import BlockBidTokenArtifact from "../lib/BlockBidToken.json";
@@ -126,19 +127,19 @@ export default function WalletBanner() {
                 balance
               )}
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => window.dispatchEvent(new Event('open-topup-modal'))}
-                className="flex items-center gap-1.5 px-6 py-2 bg-secondary text-white transition-all rounded-md font-hexco text-xs font-bold tracking-widest uppercase shadow-sm hover:bg-secondary-hover hover:text-primary hover:shadow-md hover:-translate-y-0.5"
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="navy"
+                onClick={() => window.dispatchEvent(new Event("open-topup-modal"))}
               >
-                <ArrowDownIcon className="w-3 h-3 stroke-2" /> TOP-UP
-              </button>
-              <button
-                onClick={() => window.dispatchEvent(new Event('open-withdraw-modal'))}
-                className="flex items-center gap-1.5 px-6 py-2 bg-transparent border border-border text-text-main rounded-md font-hexco text-xs font-bold tracking-widest uppercase shadow-sm transition-all hover:bg-primary hover:text-white hover:border-primary hover:-translate-y-0.5 hover:shadow-md"
+                <ArrowDownIcon className="w-3.5 h-3.5 stroke-2" /> Top Up
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => window.dispatchEvent(new Event("open-withdraw-modal"))}
               >
-                <ArrowUpIcon className="w-3.5 h-3.5 stroke-2" /> WITHDRAW
-              </button>
+                <ArrowUpIcon className="w-3.5 h-3.5 stroke-2" /> Withdraw
+              </Button>
             </div>
           </div>
 

@@ -3,6 +3,7 @@
 import { usePrivy, useLogin } from "@privy-io/react-auth";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import Button from "@/components/ui/Button";
 
 export default function HeroAuthButtons() {
   const router = useRouter();
@@ -42,20 +43,22 @@ export default function HeroAuthButtons() {
 
   return (
     <div className="flex flex-col md:flex-row gap-4 justify-start">
-      <button 
-        onClick={handleBrowse} 
-        className="btn btn-primary w-full md:w-auto transition-all hover:-translate-y-1 hover:shadow-lg active:scale-[0.98]" 
-        style={{ backgroundColor: 'var(--color-primary)', color: 'var(--color-secondary)', fontWeight: 600, fontSize: '16px' }}
+      <Button
+        onClick={handleBrowse}
+        variant="gold-dark"
+        size="lg"
+        className="w-full md:w-auto"
       >
         Browse Solicitations
-      </button>
-      <button 
-        onClick={handleSupplier} 
-        className="btn btn-outline w-full md:w-auto transition-all hover:-translate-y-1 hover:shadow-lg active:scale-[0.98]" 
-        style={{ borderColor: 'rgba(249,249,246,0.3)', color: 'var(--color-text-inverse)', fontSize: '16px' }}
+      </Button>
+      <Button
+        onClick={handleSupplier}
+        variant="outline-gold-dark"
+        size="lg"
+        className="w-full md:w-auto"
       >
         Enter Supplier Portal
-      </button>
+      </Button>
     </div>
   );
 }

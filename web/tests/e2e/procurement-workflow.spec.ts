@@ -260,7 +260,7 @@ test("[TC-PW-05] Verified supplier SUP-001 submits blind bid on PRJ-002 (Reputat
   await executeBtn.click();
   await expect(page.getByText(/25,000/).first()).toBeVisible();
 
-  const confirmBtn = page.getByRole("button", { name: /CONFIRM_SUBMISSION/i });
+  const confirmBtn = page.getByRole("button", { name: /CONFIRM[_ ]SUBMISSION/i });
   await expect(confirmBtn).toBeVisible();
 
   const [bidRes] = await Promise.all([
@@ -368,7 +368,7 @@ test("[TC-PW-06] Requestor REQ-001 evaluates sealed bids on PRJ-002 with Gemini 
         res.url().includes(`/api/acquisitions/${PRJ_IDS.PRJ_002}/award`) &&
         res.request().method() === "POST"
     ),
-    page.getByRole("button", { name: /CONFIRM_AWARD/i }).click(),
+    page.getByRole("button", { name: /CONFIRM[_ ]AWARD/i }).click(),
   ]);
 
   expect(awardRes.status()).toBe(200);

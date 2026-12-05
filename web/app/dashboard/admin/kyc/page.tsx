@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { useWallets } from "@privy-io/react-auth";
+import Button from "@/components/ui/Button";
 import { createWalletClient, custom } from "viem";
 import { activeChain } from "@/utils/network";
 import {
@@ -228,22 +229,24 @@ export default function AdminKYCPage() {
 
               {/* Actions */}
               <div className="shrink-0 flex flex-col gap-3 justify-center min-w-[220px]">
-                <button
+                <Button
+                  variant="gold"
+                  fullWidth
                   onClick={() => handleApprove(req)}
                   disabled={processingId !== null}
-                  className="w-full py-3 px-4 bg-primary text-background hover:bg-primary-hover font-mono text-xs font-bold uppercase tracking-widest transition-colors rounded-md shadow-sm flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <CheckCircleIcon className="w-4 h-4 stroke-2" />
-                  APPROVE_&_MINT_SBT
-                </button>
-                <button
+                  Approve &amp; Mint SBT
+                </Button>
+                <Button
+                  variant="danger-outline"
+                  fullWidth
                   onClick={() => handleReject(req)}
                   disabled={processingId !== null}
-                  className="w-full py-3 px-4 bg-background border border-danger text-danger hover:bg-danger/10 font-mono text-xs font-bold uppercase tracking-widest transition-colors rounded-md flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <XCircleIcon className="w-4 h-4 stroke-2" />
-                  REJECT_APPLICATION
-                </button>
+                  Reject Application
+                </Button>
               </div>
 
             </div>

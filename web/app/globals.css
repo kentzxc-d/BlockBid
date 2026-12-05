@@ -24,7 +24,8 @@
   /* Immutable Ledger Theme */
   --color-primary: #FACC15;
   /* Bright Gold */
-  --color-primary-hover: #D4AF68;
+  --color-primary-hover: #EAB308;
+  --color-primary-light: #FDE047;
   --color-secondary: #0B132B;
   /* Midnight Navy */
   --color-secondary-hover: #16264A;
@@ -33,8 +34,9 @@
   /* Parchment White */
   --color-surface: #FFFFFF;
   /* Pure white for cards */
-  --color-surface-inverse: #0B132B;
-  /* Midnight Navy */
+  --color-surface-inverse: #111C38;
+  /* Elevated Midnight Navy */
+  --color-surface-deep: #070D1F;
 
   --color-text-main: #0B132B;
   --color-text-muted: #4A5568;
@@ -43,6 +45,9 @@
 
   --color-border: #CBD5E1;
   --color-border-inverse: #1E293B;
+  --color-danger: #EF4444;
+  --color-warning: #F59E0B;
+  --color-success: #10B981;
 
   --font-heading: 'Outfit', sans-serif;
   --font-body: 'Inter', sans-serif;
@@ -52,7 +57,7 @@
   --shadow-md: 0 4px 8px rgba(9, 30, 66, 0.08), 0 0 1px rgba(9, 30, 66, 0.2);
   --shadow-lg: 0 8px 16px rgba(9, 30, 66, 0.08), 0 0 1px rgba(9, 30, 66, 0.2);
 
-  --radius-md: 8px;
+  --radius-md: 6px;
   --radius-lg: 12px;
   --radius-pill: 9999px;
 
@@ -116,52 +121,67 @@ a:hover {
   padding: 0 24px;
 }
 
-/* Base Buttons */
+/* Base Buttons (Unified 6px Brutalist Ledger) */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 10px 20px;
   border-radius: var(--radius-md);
-  font-family: var(--font-body);
-  font-weight: 500;
-  font-size: 14px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: all var(--transition-fast);
-  border: none;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  border: 1.5px solid transparent;
   gap: 8px;
+}
+
+.btn:active {
+  transform: translate(2px, 2px);
 }
 
 .btn-primary {
   background-color: var(--color-primary);
-  color: white;
+  color: var(--color-secondary);
+  border-color: var(--color-secondary);
+  box-shadow: 3px 3px 0 0 var(--color-secondary);
 }
 
 .btn-primary:hover {
   background-color: var(--color-primary-hover);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
+  box-shadow: 4px 4px 0 0 var(--color-secondary);
+  transform: translate(-1px, -1px);
 }
 
 .btn-secondary {
   background-color: var(--color-secondary);
-  color: white;
+  color: var(--color-text-inverse);
+  border-color: var(--color-secondary);
+  box-shadow: 3px 3px 0 0 var(--color-primary);
 }
 
 .btn-secondary:hover {
   background-color: var(--color-secondary-hover);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
+  color: var(--color-primary);
+  box-shadow: 4px 4px 0 0 var(--color-primary);
+  transform: translate(-1px, -1px);
 }
 
 .btn-outline {
-  background-color: transparent;
+  background-color: var(--color-surface);
   color: var(--color-text-main);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-secondary);
+  box-shadow: 2px 2px 0 0 rgba(11, 19, 43, 0.14);
 }
 
 .btn-outline:hover {
-  background-color: rgba(9, 30, 66, 0.04);
+  background-color: var(--color-secondary);
+  color: var(--color-text-inverse);
+  box-shadow: 3px 3px 0 0 var(--color-primary);
+  transform: translate(-1px, -1px);
 }
 
 /* Cards */
@@ -399,30 +419,53 @@ a:hover {
 }
 
 .btn-gold {
-  background-color: var(--color-bb-gold, #facc15);
-  color: #020617;
-  box-shadow: 0 0 15px rgba(250, 204, 21, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.5);
-  transition: all 0.3s ease;
+  background-color: var(--color-primary, #FACC15);
+  color: #0B132B;
+  border: 1.5px solid #FACC15;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  box-shadow: 4px 4px 0 0 rgba(250, 204, 21, 0.32);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .btn-gold:hover {
-  box-shadow: 0 0 25px rgba(250, 204, 21, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.5);
-  transform: translateY(-2px);
-  color: #020617;
+  background-color: #FDE047;
+  box-shadow: 5px 5px 0 0 rgba(250, 204, 21, 0.48);
+  transform: translate(-1px, -1px);
+  color: #0B132B;
+}
+
+.btn-gold:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 0 rgba(250, 204, 21, 0.35);
 }
 
 .btn-outline-gold {
   background-color: transparent;
-  color: #facc15;
-  border: 1px solid rgba(250, 204, 21, 0.5);
-  transition: all 0.3s ease;
+  color: #FACC15;
+  border: 1.5px solid rgba(250, 204, 21, 0.7);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  box-shadow: 4px 4px 0 0 rgba(250, 204, 21, 0.14);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 }
 
 .btn-outline-gold:hover {
-  background-color: rgba(250, 204, 21, 0.1);
-  border-color: #facc15;
-  box-shadow: 0 0 15px rgba(250, 204, 21, 0.2);
-  transform: translateY(-2px);
+  background-color: rgba(250, 204, 21, 0.12);
+  border-color: #FACC15;
+  box-shadow: 5px 5px 0 0 rgba(250, 204, 21, 0.28);
+  transform: translate(-1px, -1px);
+}
+
+.btn-outline-gold:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 0 rgba(250, 204, 21, 0.18);
 }
 
 /* Differentiator Micro-Animations */
