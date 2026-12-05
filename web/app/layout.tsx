@@ -1,7 +1,21 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import "./globals.css";
 import Providers from "./providers";
 
+const ichiji = localFont({
+  src: "../public/fonts/Ichiji-Two.otf",
+  variable: "--font-ichiji",
+  display: "block",
+  preload: true,
+});
+
+const hexco = localFont({
+  src: "../public/fonts/HEXCO.ttf",
+  variable: "--font-hexco",
+  display: "swap",
+  preload: true,
+});
 
 export const metadata: Metadata = {
   title: "BlockBid",
@@ -17,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${ichiji.variable} ${hexco.variable}`}>
       <body>
         <Providers>
           {children}
@@ -26,4 +40,3 @@ export default function RootLayout({
     </html>
   );
 }
-
