@@ -16,7 +16,7 @@ import {
 } from "@heroicons/react/24/outline";
 import AcquisitionCard from "@/components/AcquisitionCard";
 import Modal from "@/components/ui/Modal";
-import Button, { buttonClasses } from "@/components/ui/Button";
+import { buttonClasses } from "@/components/ui/Button";
 
 export default function MyBidsPage() {
   const { user } = usePrivy();
@@ -246,11 +246,6 @@ export default function MyBidsPage() {
         eyebrow="BID DETAILS"
         title={viewingBid?.acquisitionTitle || "Bid Details"}
         subtitle={viewingBid?.id}
-        footer={
-          <Button variant="ghost-dark" onClick={() => setViewingBid(null)}>
-            Close
-          </Button>
-        }
       >
         {viewingBid && (
           <>

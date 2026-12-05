@@ -276,33 +276,23 @@ export default function AdminOverview() {
           title="Reject Acquisition Request"
           bodyClassName="space-y-4"
           footer={
-            <>
-              <Button
-                variant="ghost-dark"
-                onClick={() => {
-                  setRejectingProject(null);
-                  setRejectReason("");
-                }}
-                disabled={Boolean(rejectingProject && processingId === rejectingProject.id)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger-dark"
-                onClick={() =>
-                  rejectingProject &&
-                  handleAction(rejectingProject.id, "reject", rejectReason)
-                }
-                disabled={
-                  Boolean(rejectingProject && processingId === rejectingProject.id) ||
-                  !rejectReason.trim()
-                }
-              >
-                {rejectingProject && processingId === rejectingProject.id
-                  ? "Rejecting..."
-                  : "Confirm Rejection"}
-              </Button>
-            </>
+            <Button
+              variant="danger-dark"
+              size="lg"
+              fullWidth
+              onClick={() =>
+                rejectingProject &&
+                handleAction(rejectingProject.id, "reject", rejectReason)
+              }
+              disabled={
+                Boolean(rejectingProject && processingId === rejectingProject.id) ||
+                !rejectReason.trim()
+              }
+            >
+              {rejectingProject && processingId === rejectingProject.id
+                ? "Rejecting..."
+                : "Confirm Rejection"}
+            </Button>
           }
         >
           <p className="font-mono text-xs text-slate-300 leading-relaxed">

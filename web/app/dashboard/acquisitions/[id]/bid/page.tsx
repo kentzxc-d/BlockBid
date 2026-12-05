@@ -428,29 +428,22 @@ export default function SubmitBidPage(props: { params: Promise<{ id: string }> }
           title="Confirm Bid Submission"
           bodyClassName="space-y-4"
           footer={
-            <>
-              <Button
-                variant="ghost-dark"
-                onClick={() => setShowConfirmModal(false)}
-                disabled={isSubmitting}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="gold-dark"
-                onClick={executeSubmit}
-                disabled={isSubmitting || onChainBalance < project.budget * 0.01}
-              >
-                {isSubmitting ? (
-                  <>
-                    <span className="w-3 h-3 border-2 border-secondary/30 border-t-secondary rounded-full animate-spin shrink-0" />
-                    {isRequestingGas ? "Securing Gas Fee..." : "Processing On-Chain..."}
-                  </>
-                ) : (
-                  "Confirm Submission"
-                )}
-              </Button>
-            </>
+            <Button
+              variant="gold-dark"
+              size="lg"
+              fullWidth
+              onClick={executeSubmit}
+              disabled={isSubmitting || onChainBalance < project.budget * 0.01}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className="w-3 h-3 border-2 border-secondary/30 border-t-secondary rounded-full animate-spin shrink-0" />
+                  {isRequestingGas ? "Securing Gas Fee..." : "Processing On-Chain..."}
+                </>
+              ) : (
+                "Confirm Submission"
+              )}
+            </Button>
           }
         >
           <p className="font-mono text-xs text-slate-300 leading-relaxed">

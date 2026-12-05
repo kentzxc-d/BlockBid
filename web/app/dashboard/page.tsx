@@ -1,58 +1,58 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { usePrivy } from "@privy-io/react-auth";
 import { useProfile } from "@/contexts/ProfileContext";
+import {
+  INVALID_PORTAL_ACCESS_MESSAGE,
+  LOGIN_INTENT_STORAGE_KEY,
+  isPortalAccessAllowed,
+  resolveDashboardRouteForRole,
+  triggerInvalidAccessModal,
+} from "@/lib/portal-access";
 
 export default function DashboardRedirector() {
   const { user, ready, logout } = usePrivy();
   const { profile, loadingProfile } = useProfile();
   const router = useRouter();
+  const rejectingRef = useRef(false);
 
   useEffect(() => {
-    if (ready) {
-      if (!user) {
-        router.replace("/");
-        return;
-      }
+    if (!ready) return;
 
-      if (!loadingProfile) {
-        if (profile) {
-          const role = profile.role;
-          const intent = sessionStorage.getItem('loginIntent');
-
-          // Strict separation rules (handled gracefully in login modal, but kept as a fallback here)
-          if (intent === 'officer' && (role === 'supplier' || role === 'both')) {
-            logout();
-            return;
-          }
-
-          if (intent === 'supplier' && (role === 'admin' || role === 'requestor')) {
-            logout();
-            return;
-          }
-
-          if (role === "admin") {
-            router.replace("/dashboard/admin");
-          } else if (role === "requestor") {
-            router.replace("/dashboard/agency");
-          } else if (role === "supplier" || role === "both") {
-            router.replace("/dashboard/supplier");
-          } else {
-            router.replace("/dashboard/settings");
-          }
-        } else {
-          router.replace("/onboarding");
-        }
-      }
+    if (!user) {
+      router.replace("/");
+      return;
     }
-  }, [ready, user, loadingProfile, profile, router]);
+
+    if (loadingProfile) return;
+
+    if (!profile) {
+      router.replace("/onboarding");
+      return;
+    }
+
+    const intent = sessionStorage.getItem(LOGIN_INTENT_STORAGE_KEY);
+
+    if (!isPortalAccessAllowed(intent, profile.role)) {
+      if (rejectingRef.current) return;
+      rejectingRef.current = true;
+      triggerInvalidAccessModal(INVALID_PORTAL_ACCESS_MESSAGE);
+      Promise.resolve(logout()).finally(() => {
+        router.replace("/");
+      });
+      return;
+    }
+
+    sessionStorage.removeItem(LOGIN_INTENT_STORAGE_KEY);
+    router.replace(resolveDashboardRouteForRole(profile.role));
+  }, [ready, user, loadingProfile, profile, logout, router]);
 
   return (
     <div className="flex-1 flex items-center justify-center py-6 px-4 md:py-10 md:px-8 h-screen w-full bg-background">
       <div className="animate-pulse font-mono text-sm font-bold tracking-widest text-primary uppercase">
-        [ AUTHORIZING_WORKSPACE_ACCESS ]
+        [ AUTHORIZING WORKSPACE ACCESS ]
       </div>
     </div>
   );

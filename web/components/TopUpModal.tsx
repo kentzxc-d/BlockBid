@@ -87,20 +87,17 @@ export default function TopUpModal() {
       eyebrow="ESCROW TOP UP"
       title="Fund Embedded Wallet"
       footer={
-        <>
-          <Button variant="ghost-dark" onClick={handleClose} disabled={isLoading}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="topup-modal-form"
-            variant="gold-dark"
-            disabled={isLoading || !amount}
-          >
-            {isLoading ? "Processing Link..." : "Pay via PayMongo"}
-            {!isLoading && <ArrowRightIcon className="w-4 h-4 stroke-2" />}
-          </Button>
-        </>
+        <Button
+          type="submit"
+          form="topup-modal-form"
+          variant="gold-dark"
+          size="lg"
+          fullWidth
+          disabled={isLoading || !amount}
+        >
+          {isLoading ? "Processing Link..." : "Continue to Payment"}
+          {!isLoading && <ArrowRightIcon className="w-4 h-4 stroke-2" />}
+        </Button>
       }
     >
       <form id="topup-modal-form" onSubmit={handleTopUp} className="space-y-5">

@@ -185,23 +185,17 @@ export default function DashboardSidebar() {
         eyebrow="ROLE UPGRADE"
         title="Verified Account Required"
         footer={
-          <>
-            <Button
-              variant="ghost-dark"
-              onClick={() => setUpgradeModalOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="gold-dark"
-              onClick={() => {
-                setUpgradeModalOpen(false);
-                router.push("/dashboard/settings");
-              }}
-            >
-              Go to Settings
-            </Button>
-          </>
+          <Button
+            variant="gold-dark"
+            size="lg"
+            fullWidth
+            onClick={() => {
+              setUpgradeModalOpen(false);
+              router.push("/dashboard/settings");
+            }}
+          >
+            Go to Settings
+          </Button>
         }
       >
         <p className="font-mono text-xs text-slate-300 leading-relaxed">

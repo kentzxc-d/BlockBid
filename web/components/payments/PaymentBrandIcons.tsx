@@ -4,7 +4,7 @@ interface IconProps {
   className?: string;
 }
 
-export function PesoSign({ className = "inline-block w-[0.78em] h-[0.92em] align-[-0.14em] mr-[0.06em]" }: IconProps) {
+export function PesoSign({ className = "inline-block w-[0.76em] h-[0.86em] align-[-0.07em] mr-[0.08em]" }: IconProps) {
   return (
     <svg
       className={className}

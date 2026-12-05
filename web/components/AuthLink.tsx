@@ -30,11 +30,11 @@ export default function AuthLink({
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
     if (!ready) return;
+    sessionStorage.setItem("targetRoute", target);
+    sessionStorage.setItem("loginIntent", intent);
     if (authenticated) {
       router.push(target);
     } else {
-      sessionStorage.setItem('targetRoute', target);
-      sessionStorage.setItem('loginIntent', intent);
       login();
     }
   };

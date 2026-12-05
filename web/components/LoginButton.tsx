@@ -5,6 +5,11 @@ import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import InvalidAccessModal from "./InvalidAccessModal";
+import {
+  INVALID_PORTAL_ACCESS_MESSAGE,
+  LOGIN_INTENT_STORAGE_KEY,
+  isPortalAccessAllowed,
+} from "@/lib/portal-access";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import Button from "@/components/ui/Button";
 
@@ -28,15 +33,9 @@ export default function LoginButton({ isLanding = true }: { isLanding?: boolean 
         if (res.ok) {
           const data = await res.json();
           if (data.profile) {
-            const role = data.profile.role;
-            if (intent === 'officer' && (role === 'supplier' || role === 'both')) {
-              setInvalidAccessMessage("Your account does not have the required permissions for this area.");
-              setIsInvalidModalOpen(true);
-              logout();
-              return;
-            }
-            if (intent === 'supplier' && (role === 'admin' || role === 'requestor')) {
-              setInvalidAccessMessage("Your account does not have the required permissions for this area.");
+            if (!isPortalAccessAllowed(intent, data.profile.role)) {
+              sessionStorage.removeItem(LOGIN_INTENT_STORAGE_KEY);
+              setInvalidAccessMessage(INVALID_PORTAL_ACCESS_MESSAGE);
               setIsInvalidModalOpen(true);
               logout();
               return;

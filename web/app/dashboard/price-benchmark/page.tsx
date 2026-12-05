@@ -290,27 +290,25 @@ export default function PriceBenchmarkPage() {
         title={successMsg ? "Benchmark Proposal Queued" : "Propose Market Price"}
         footer={
           successMsg ? (
-            <Button variant="success-dark" onClick={() => setShowModal(false)}>
+            <Button
+              variant="success-dark"
+              size="lg"
+              fullWidth
+              onClick={() => setShowModal(false)}
+            >
               Done
             </Button>
           ) : (
-            <>
-              <Button
-                variant="ghost-dark"
-                onClick={() => setShowModal(false)}
-                disabled={submitting}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form="propose-price-form"
-                variant="gold-dark"
-                disabled={submitting}
-              >
-                {submitting ? "Processing..." : "Submit Proposal"}
-              </Button>
-            </>
+            <Button
+              type="submit"
+              form="propose-price-form"
+              variant="gold-dark"
+              size="lg"
+              fullWidth
+              disabled={submitting}
+            >
+              {submitting ? "Processing..." : "Submit Proposal"}
+            </Button>
           )
         }
       >

@@ -46,18 +46,15 @@ export default function LocationModal({
       title="Set Your Operating Region"
       subtitle="Find the highest value bids near your hub."
       footer={
-        <>
-          <Button variant="ghost-dark" onClick={onClose} disabled={isSaving}>
-            Cancel
-          </Button>
-          <Button
-            variant="gold-dark"
-            onClick={handleSave}
-            disabled={!selected || isSaving}
-          >
-            {isSaving ? "Saving..." : "Confirm Location"}
-          </Button>
-        </>
+        <Button
+          variant="gold-dark"
+          size="lg"
+          fullWidth
+          onClick={handleSave}
+          disabled={!selected || isSaving}
+        >
+          {isSaving ? "Saving..." : "Confirm Location"}
+        </Button>
       }
     >
       <div className="grid grid-cols-1 gap-2 max-h-[48vh] overflow-y-auto pr-1">

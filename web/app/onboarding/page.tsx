@@ -382,17 +382,14 @@ export default function OnboardingPage() {
         eyebrow="ABORT REGISTRATION"
         title="Terminate Onboarding Session?"
         footer={
-          <>
-            <Button
-              variant="ghost-dark"
-              onClick={() => setShowCancelConfirm(false)}
-            >
-              Resume
-            </Button>
-            <Button variant="danger-dark" onClick={() => logout()}>
-              Sign Out
-            </Button>
-          </>
+          <Button
+            variant="danger-dark"
+            size="lg"
+            fullWidth
+            onClick={() => logout()}
+          >
+            Sign Out
+          </Button>
         }
       >
         <p className="font-mono text-xs text-slate-200 leading-relaxed">
@@ -416,6 +413,8 @@ export default function OnboardingPage() {
         footer={
           <Button
             variant="gold-dark"
+            size="lg"
+            fullWidth
             onClick={() => {
               setAcceptedTerms(true);
               setShowTerms(false);

@@ -25,36 +25,35 @@ const TONE_STYLES: Record<
   ModalTone,
   {
     frame: string;
-    bar: string;
     eyebrow: string;
     divider: string;
     closeHover: string;
   }
 > = {
   gold: {
-    frame: "border-primary shadow-[6px_6px_0_0_#FACC15]",
-    bar: "bg-primary",
+    frame:
+      "border-primary/85 shadow-[4px_4px_0_0_rgba(250,204,21,0.28),0_20px_40px_-12px_rgba(2,6,23,0.75)]",
     eyebrow: "text-primary",
     divider: "border-primary/20",
     closeHover: "hover:border-primary hover:text-primary",
   },
   danger: {
-    frame: "border-danger shadow-[6px_6px_0_0_rgba(239,68,68,0.85)]",
-    bar: "bg-danger",
+    frame:
+      "border-danger/80 shadow-[4px_4px_0_0_rgba(239,68,68,0.28),0_20px_40px_-12px_rgba(2,6,23,0.75)]",
     eyebrow: "text-red-400",
-    divider: "border-danger/25",
+    divider: "border-danger/20",
     closeHover: "hover:border-red-400 hover:text-red-400",
   },
   success: {
-    frame: "border-success shadow-[6px_6px_0_0_rgba(16,185,129,0.8)]",
-    bar: "bg-success",
+    frame:
+      "border-success/80 shadow-[4px_4px_0_0_rgba(16,185,129,0.28),0_20px_40px_-12px_rgba(2,6,23,0.75)]",
     eyebrow: "text-emerald-400",
-    divider: "border-success/25",
+    divider: "border-success/20",
     closeHover: "hover:border-emerald-400 hover:text-emerald-400",
   },
   neutral: {
-    frame: "border-slate-500 shadow-[6px_6px_0_0_rgba(100,116,139,0.55)]",
-    bar: "bg-slate-500",
+    frame:
+      "border-slate-600 shadow-[4px_4px_0_0_rgba(100,116,139,0.28),0_20px_40px_-12px_rgba(2,6,23,0.75)]",
     eyebrow: "text-slate-300",
     divider: "border-slate-700",
     closeHover: "hover:border-white hover:text-white",
@@ -120,11 +119,9 @@ export default function Modal({
       }}
     >
       <div
-        className={`bg-secondary text-text-inverse border-2 rounded-md w-full ${SIZE_CLASSES[size]} ${styles.frame} overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200`}
+        className={`bg-secondary text-text-inverse border-[1.5px] rounded-md w-full ${SIZE_CLASSES[size]} ${styles.frame} overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className={`h-1 w-full shrink-0 ${styles.bar}`} />
-
         <div
           className={`px-6 pt-5 pb-4 border-b ${styles.divider} flex items-start justify-between gap-4 shrink-0`}
         >
@@ -136,7 +133,7 @@ export default function Modal({
             </div>
             <h2
               id={titleId}
-              className="font-heading text-lg font-bold text-white tracking-tight leading-snug"
+              className="font-heading text-lg font-bold text-white leading-snug"
             >
               {title}
             </h2>

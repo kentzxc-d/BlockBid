@@ -106,20 +106,17 @@ export default function WithdrawModal() {
       eyebrow="WITHDRAW FUNDS"
       title="Off-Ramp to Bank or E-Wallet"
       footer={
-        <>
-          <Button variant="ghost-dark" onClick={handleClose} disabled={isLoading}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="withdraw-modal-form"
-            variant="gold-dark"
-            disabled={isLoading || !amount || !accountNumber}
-          >
-            {isLoading ? "Submitting Request..." : "Confirm Withdrawal"}
-            {!isLoading && <ArrowRightIcon className="w-4 h-4 stroke-2" />}
-          </Button>
-        </>
+        <Button
+          type="submit"
+          form="withdraw-modal-form"
+          variant="gold-dark"
+          size="lg"
+          fullWidth
+          disabled={isLoading || !amount || !accountNumber}
+        >
+          {isLoading ? "Submitting Request..." : "Confirm Withdrawal"}
+          {!isLoading && <ArrowRightIcon className="w-4 h-4 stroke-2" />}
+        </Button>
       }
     >
       <form id="withdraw-modal-form" onSubmit={handleWithdraw} className="space-y-4">

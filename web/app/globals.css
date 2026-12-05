@@ -75,23 +75,35 @@ html {
   scrollbar-gutter: stable;
 }
 
-body {
-  font-family: var(--font-body);
-  background-color: var(--color-background);
-  color: var(--color-text-main);
-  line-height: 1.6;
-  min-height: 100vh;
-}
+@layer base {
+  body {
+    font-family: var(--font-body);
+    background-color: var(--color-background);
+    color: var(--color-text-main);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-heading);
-  font-weight: 600;
-  color: var(--color-text-main);
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    color: var(--color-text-main);
+  }
+
+  a {
+    color: var(--color-primary);
+    text-decoration: none;
+    transition: color var(--transition-fast);
+  }
+
+  a:hover {
+    color: var(--color-primary-hover);
+  }
 }
 
 .font-outfit {
@@ -102,16 +114,6 @@ h6 {
   font-family: var(--font-mono);
   letter-spacing: 0.1em;
   font-size: 0.75rem;
-}
-
-a {
-  color: var(--color-primary);
-  text-decoration: none;
-  transition: color var(--transition-fast);
-}
-
-a:hover {
-  color: var(--color-primary-hover);
 }
 
 /* Utilities */
@@ -421,26 +423,26 @@ a:hover {
 .btn-gold {
   background-color: var(--color-primary, #FACC15);
   color: #0B132B;
-  border: 1.5px solid #FACC15;
+  border: 1.5px solid #0B132B;
   border-radius: 6px;
   font-family: var(--font-mono);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  box-shadow: 4px 4px 0 0 rgba(250, 204, 21, 0.32);
+  box-shadow: 3px 3px 0 0 #CA8A04;
   transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .btn-gold:hover {
   background-color: #FDE047;
-  box-shadow: 5px 5px 0 0 rgba(250, 204, 21, 0.48);
+  box-shadow: 4px 4px 0 0 #CA8A04;
   transform: translate(-1px, -1px);
   color: #0B132B;
 }
 
 .btn-gold:active {
   transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 0 rgba(250, 204, 21, 0.35);
+  box-shadow: 1px 1px 0 0 #CA8A04;
 }
 
 .btn-outline-gold {

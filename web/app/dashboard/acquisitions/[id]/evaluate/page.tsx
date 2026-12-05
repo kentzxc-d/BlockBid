@@ -540,11 +540,6 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
         size="xl"
         eyebrow="PROPOSAL DATA"
         title={viewingProposalFor ? getAliasForBidId(viewingProposalFor) : "Proposal"}
-        footer={
-          <Button variant="ghost-dark" onClick={() => setViewingProposalFor(null)}>
-            Close
-          </Button>
-        }
       >
         <div className="font-mono text-xs text-slate-200 whitespace-pre-wrap leading-relaxed bg-surface-deep border border-slate-800 rounded-md p-4">
           {viewingProposalFor ? getProposalTextForBidId(viewingProposalFor) : ""}
@@ -560,22 +555,15 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
         eyebrow="IRREVERSIBLE ACTION"
         title="Decrypt Identity & Award Contract"
         footer={
-          <>
-            <Button
-              variant="ghost-dark"
-              onClick={() => setAwardingBidFor(null)}
-              disabled={isAwarding}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="gold-dark"
-              onClick={() => awardingBidFor && confirmAward(awardingBidFor)}
-              disabled={isAwarding}
-            >
-              {isAwarding ? "Processing..." : "Confirm Award"}
-            </Button>
-          </>
+          <Button
+            variant="gold-dark"
+            size="lg"
+            fullWidth
+            onClick={() => awardingBidFor && confirmAward(awardingBidFor)}
+            disabled={isAwarding}
+          >
+            {isAwarding ? "Processing..." : "Confirm Award"}
+          </Button>
         }
       >
         <p className="font-mono text-xs text-slate-300 leading-relaxed">
@@ -597,24 +585,15 @@ export default function EvaluateBidsPage(props: { params: Promise<{ id: string }
         title="Disqualify Supplier Proposal"
         bodyClassName="space-y-4"
         footer={
-          <>
-            <Button
-              variant="ghost-dark"
-              onClick={() => {
-                setRejectingBidFor(null);
-                setRejectReason("");
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="danger-dark"
-              onClick={() => rejectingBidFor && confirmReject(rejectingBidFor)}
-              disabled={!rejectReason.trim()}
-            >
-              Disqualify
-            </Button>
-          </>
+          <Button
+            variant="danger-dark"
+            size="lg"
+            fullWidth
+            onClick={() => rejectingBidFor && confirmReject(rejectingBidFor)}
+            disabled={!rejectReason.trim()}
+          >
+            Disqualify
+          </Button>
         }
       >
         <p className="font-mono text-xs text-slate-300 leading-relaxed">

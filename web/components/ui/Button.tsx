@@ -46,15 +46,15 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 
   // Dark-mode (landing #0B1120 & dark modals #0B132B) buttons
   "gold-dark":
-    "bg-primary text-secondary border-primary shadow-[4px_4px_0_0_rgba(250,204,21,0.32)] hover:bg-primary-light hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[5px_5px_0_0_rgba(250,204,21,0.45)] active:shadow-[1px_1px_0_0_rgba(250,204,21,0.35)] focus-visible:ring-offset-secondary",
+    "bg-primary text-secondary border-secondary shadow-[3px_3px_0_0_#CA8A04] hover:bg-primary-light hover:text-secondary hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0_0_#CA8A04] active:shadow-[1px_1px_0_0_#CA8A04] focus-visible:ring-offset-secondary",
   "outline-gold-dark":
-    "bg-transparent text-primary border-primary/70 shadow-[4px_4px_0_0_rgba(250,204,21,0.14)] hover:bg-primary/10 hover:border-primary hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[5px_5px_0_0_rgba(250,204,21,0.28)] active:shadow-[1px_1px_0_0_rgba(250,204,21,0.18)] focus-visible:ring-offset-secondary",
+    "bg-transparent text-primary border-primary/70 shadow-[3px_3px_0_0_rgba(250,204,21,0.18)] hover:bg-primary/10 hover:text-primary hover:border-primary hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0_0_rgba(250,204,21,0.28)] active:shadow-[1px_1px_0_0_rgba(250,204,21,0.18)] focus-visible:ring-offset-secondary",
   "ghost-dark":
     "bg-transparent text-slate-300 border-slate-700 hover:text-white hover:border-slate-400 hover:bg-white/5 active:translate-x-0 active:translate-y-0 focus-visible:ring-offset-secondary",
   "danger-dark":
-    "bg-danger text-white border-danger shadow-[4px_4px_0_0_rgba(239,68,68,0.32)] hover:bg-danger-hover hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[5px_5px_0_0_rgba(239,68,68,0.45)] active:shadow-[1px_1px_0_0_rgba(239,68,68,0.35)] focus-visible:ring-offset-secondary",
+    "bg-danger text-white border-secondary shadow-[3px_3px_0_0_#991B1B] hover:bg-danger-hover hover:text-white hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0_0_#991B1B] active:shadow-[1px_1px_0_0_#991B1B] focus-visible:ring-offset-secondary",
   "success-dark":
-    "bg-success text-emerald-950 border-success shadow-[4px_4px_0_0_rgba(16,185,129,0.32)] hover:bg-emerald-400 hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[5px_5px_0_0_rgba(16,185,129,0.45)] active:shadow-[1px_1px_0_0_rgba(16,185,129,0.35)] focus-visible:ring-offset-secondary",
+    "bg-success text-emerald-950 border-secondary shadow-[3px_3px_0_0_#047857] hover:bg-emerald-400 hover:text-emerald-950 hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0_0_#047857] active:shadow-[1px_1px_0_0_#047857] focus-visible:ring-offset-secondary",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

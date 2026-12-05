@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PesoSign } from "@/components/payments/PaymentBrandIcons";
 import { computeBidBondShortfall } from "@/lib/topup-params";
 import Modal from "@/components/ui/Modal";
-import Button, { buttonClasses } from "@/components/ui/Button";
+import { buttonClasses } from "@/components/ui/Button";
 
 interface InsufficientFundsModalProps {
   isOpen: boolean;
@@ -41,18 +41,13 @@ export default function InsufficientFundsModal({
       title="Insufficient Bid Bond Funds"
       bodyClassName="space-y-4"
       footer={
-        <>
-          <Button variant="ghost-dark" onClick={onClose}>
-            Exit
-          </Button>
-          <Link
-            href={topUpHref}
-            onClick={onClose}
-            className={buttonClasses({ variant: "gold-dark", size: "md" })}
-          >
-            Proceed to Top Up
-          </Link>
-        </>
+        <Link
+          href={topUpHref}
+          onClick={onClose}
+          className={buttonClasses({ variant: "gold-dark", size: "lg", fullWidth: true })}
+        >
+          Proceed to Top Up
+        </Link>
       }
     >
       <p className="text-xs text-slate-300 leading-relaxed">
@@ -64,7 +59,7 @@ export default function InsufficientFundsModal({
         below the required amount.
       </p>
 
-      <div className="bg-surface-deep border border-danger/30 rounded-md p-4 space-y-2.5 font-mono text-xs">
+      <div className="bg-surface-deep border border-slate-800 rounded-md p-4 space-y-2.5 font-mono text-xs">
         <div className="flex items-center justify-between text-slate-400">
           <span className="uppercase tracking-wider">Required Bid Bond (1%)</span>
           <span className="tabular-nums font-bold text-white">
